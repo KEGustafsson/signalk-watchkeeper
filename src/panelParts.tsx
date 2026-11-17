@@ -15,13 +15,13 @@ export type SeriesState = WatchSeries | 'loading' | 'none' | undefined;
  */
 export function TrendChart(props: { readonly series: SeriesState; readonly tone: Tone; readonly label: string }) {
   const { series, tone } = props;
-  if (series === 'loading' || series === undefined) return <p className="muted small">Loading its trend…</p>;
-  if (series === 'none') return <p className="muted small">No trend recorded yet.</p>;
+  if (series === 'loading' || series === undefined) return <p className="wk-muted wk-small">Loading its trend…</p>;
+  if (series === 'none') return <p className="wk-muted wk-small">No trend recorded yet.</p>;
   const points = series.minutes && series.minutes.length >= 5 ? series.minutes : series.recent ?? [];
   const width = 300;
   const height = 76;
   const geometry = trendGeometry(points, series.usual, width, height);
-  if (!geometry.line) return <p className="muted small">No trend recorded yet.</p>;
+  if (!geometry.line) return <p className="wk-muted wk-small">No trend recorded yet.</p>;
   const spanMs = points.length > 1 ? points[points.length - 1][0] - points[0][0] : 0;
   const colour = TONE_COLOUR[tone] ?? TONE_COLOUR.idle;
   return (

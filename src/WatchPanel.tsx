@@ -436,13 +436,13 @@ export default function WatchPanel(props: WatchPanelProps) {
       <div className="wk-problem" data-tone={finding.severity} key={finding.key}>
         <div className="wk-problem-head">
           <span className="wk-problem-title">{finding.headline}</span>
-          <span className="muted small">
+          <span className="wk-muted wk-small">
             for {formatSpan(now - finding.openedAt)} · since {formatClockTime(finding.openedAt)}
           </span>
         </div>
         <p className="wk-problem-sentence">{finding.sentence}</p>
         {row.spark && row.spark.length >= 2 ? <SparkLine points={row.spark} usual={row.usual} tone={finding.severity} big label={row.name} /> : null}
-        <div className="row">
+        <div className="wk-row wk-actions">
           {finding.detector !== 'feed' ? (
             <>
               <button type="button" className="wk-btn" title="No notification from this path for an hour." onClick={() => onMute(finding.path, 60)}>
@@ -473,10 +473,10 @@ export default function WatchPanel(props: WatchPanelProps) {
           </button>
         </div>
         {open ? (
-          <p className="muted small">
+          <p className="wk-muted wk-small">
             {finding.details}
             <br />
-            <span className="mono">{finding.path}</span>
+            <span className="wk-mono">{finding.path}</span>
           </p>
         ) : null}
       </div>
@@ -551,12 +551,12 @@ export default function WatchPanel(props: WatchPanelProps) {
   };
 
   const boatTab = (
-    <div className="stack">
-      {board === null ? <p className="muted">Reading the boat…</p> : null}
+    <div className="wk-stack">
+      {board === null ? <p className="wk-muted">Reading the boat…</p> : null}
       {board && 'error' in board ? <p className="wk-notice" data-tone="warn">{board.error}</p> : null}
       {boardReady ? (
         <>
-          <section className="stack" style={{ gap: '0.6rem' }}>
+          <section className="wk-stack" style={{ gap: '0.6rem' }}>
             <h3 className="wk-heading">Needs attention</h3>
             {problems.length === 0 ? (
               <div className="wk-allgood">Nothing needs attention. Every value is within what is normal for this boat in its current state.</div>
@@ -576,9 +576,9 @@ export default function WatchPanel(props: WatchPanelProps) {
           </section>
 
           {close.length > 0 ? (
-            <section className="stack" style={{ gap: '0.5rem' }}>
+            <section className="wk-stack" style={{ gap: '0.5rem' }}>
               <h3 className="wk-heading">Getting close</h3>
-              <p className="muted small">Not reported yet: these are nearest to the level at which they would be.</p>
+              <p className="wk-muted wk-small">Not reported yet: these are nearest to the level at which they would be.</p>
               <div className="wk-tile">
                 {close.map(({ system, row }) => (
                   <div key={row.path}>{renderValueRow({ ...row, name: `${row.name} · ${system.name}` })}</div>
@@ -587,7 +587,7 @@ export default function WatchPanel(props: WatchPanelProps) {
             </section>
           ) : null}
 
-          <section className="stack" style={{ gap: '0.5rem' }}>
+          <section className="wk-stack" style={{ gap: '0.5rem' }}>
             <h3 className="wk-heading">Systems</h3>
             <div className="wk-systems">
               {systems.map((system) => (
@@ -601,7 +601,7 @@ export default function WatchPanel(props: WatchPanelProps) {
                 >
                   <span className="wk-dot" data-tone={system.tone === 'near' ? 'warn' : system.tone} />
                   <strong>{system.name}</strong>
-                  <span className="muted">{chipText(system)}</span>
+                  <span className="wk-muted">{chipText(system)}</span>
                 </button>
               ))}
             </div>
@@ -614,7 +614,7 @@ export default function WatchPanel(props: WatchPanelProps) {
                 <div className="wk-tile-body">{shownSystem.rows.map((row) => renderValueRow(row))}</div>
               </div>
             ) : (
-              <p className="muted small">Tap a system to see what each of its values reads now and what is normal for it.</p>
+              <p className="wk-muted wk-small">Tap a system to see what each of its values reads now and what is normal for it.</p>
             )}
           </section>
         </>
@@ -624,18 +624,18 @@ export default function WatchPanel(props: WatchPanelProps) {
           <h3>Quietened by you</h3>
           <ul className="wk-plain">
             {(status?.mutes ?? []).map((mute) => (
-              <li key={`mute-${mute.path}`} className="row">
-                <span className="mono">{mute.path}</span>
-                <span className="muted small">muted until {formatClockTime(mute.until)}</span>
+              <li key={`mute-${mute.path}`} className="wk-row">
+                <span className="wk-mono">{mute.path}</span>
+                <span className="wk-muted wk-small">muted until {formatClockTime(mute.until)}</span>
                 <button type="button" className="wk-btn" data-kind="quiet" onClick={() => onUnmute(mute.path)}>
                   Unmute
                 </button>
               </li>
             ))}
             {(status?.lessSensitive ?? []).map((item) => (
-              <li key={`less-${item.path}`} className="row">
-                <span className="mono">{item.path}</span>
-                <span className="muted small">needs a {Math.round((item.factor - 1) * 100)} % bigger change after your feedback</span>
+              <li key={`less-${item.path}`} className="wk-row">
+                <span className="wk-mono">{item.path}</span>
+                <span className="wk-muted wk-small">needs a {Math.round((item.factor - 1) * 100)} % bigger change after your feedback</span>
                 <button type="button" className="wk-btn" data-kind="quiet" onClick={() => onFeedback(item.path, 'reset')}>
                   Restore
                 </button>
@@ -653,9 +653,9 @@ export default function WatchPanel(props: WatchPanelProps) {
     const until = incident.status === 'active' ? now : incident.resolvedAt ?? incident.updatedAt;
     return (
       <article className="wk-card" data-tone={incident.severity} key={incident.id}>
-        <div className="between">
+        <div className="wk-between">
           <h3>{incident.title}</h3>
-          <span className="muted small">
+          <span className="wk-muted wk-small">
             {formatClockTime(incident.openedAt)}
             {incident.status === 'active' ? ' · still going' : `–${formatClockTime(incident.resolvedAt)}`} · {formatSpan(until - incident.openedAt)}
             {incident.interrupted ? ' · plugin restarted' : ''}
@@ -664,7 +664,7 @@ export default function WatchPanel(props: WatchPanelProps) {
         <ul className="wk-plain">
           {incident.findings.map((finding) => (
             <li key={`${finding.key}-${finding.openedAt}`}>
-              <span className="small muted">
+              <span className="wk-small wk-muted">
                 {formatClockTime(finding.openedAt)}
                 {finding.clearedAt !== undefined ? `–${formatClockTime(finding.clearedAt)}` : ' · still going'}
               </span>{' '}
@@ -674,8 +674,8 @@ export default function WatchPanel(props: WatchPanelProps) {
             </li>
           ))}
         </ul>
-        {omittedText(incident) ? <p className="muted small">{omittedText(incident)}, to keep the incident short.</p> : null}
-        <div className="row">
+        {omittedText(incident) ? <p className="wk-muted wk-small">{omittedText(incident)}, to keep the incident short.</p> : null}
+        <div className="wk-row">
           <button type="button" className="wk-btn" data-kind="quiet" title="Copies this incident as plain text, for the log or a message." onClick={() => copyFor(incident.id, incidentText(incident))}>
             {copied === incident.id ? 'Copied' : 'Copy as text'}
           </button>
@@ -687,19 +687,19 @@ export default function WatchPanel(props: WatchPanelProps) {
   const dayIncidents = incidents.filter((incident) => incident.status === 'active' || (incident.resolvedAt ?? incident.updatedAt) >= now - DAY_MS);
   const chosen = incidents.find((incident) => incident.id === selectedIncident);
   const historyTab = (
-    <div className="stack">
+    <div className="wk-stack">
       <section className="wk-card">
-        <div className="between">
+        <div className="wk-between">
           <h3>Incidents in the last 24 hours</h3>
-          <span className="muted small">{dayIncidents.length} · tap a bar for what happened</span>
+          <span className="wk-muted wk-small">{dayIncidents.length} · tap a bar for what happened</span>
         </div>
-        {dayIncidents.length === 0 ? <p className="muted">None.</p> : <Timeline incidents={dayIncidents} from={now - DAY_MS} to={now} selected={selectedIncident} onSelect={setSelectedIncident} />}
+        {dayIncidents.length === 0 ? <p className="wk-muted">None.</p> : <Timeline incidents={dayIncidents} from={now - DAY_MS} to={now} selected={selectedIncident} onSelect={setSelectedIncident} />}
       </section>
 
       {chosen ? renderIncident(chosen) : null}
 
       <section className="wk-card">
-        <div className="between">
+        <div className="wk-between">
           <h3>Summary</h3>
           {report && report !== 'loading' && !('error' in report) ? (
             <button type="button" className="wk-btn" data-kind="quiet" onClick={() => copyFor('report', reportText(report))}>
@@ -707,7 +707,7 @@ export default function WatchPanel(props: WatchPanelProps) {
             </button>
           ) : null}
         </div>
-        {report === 'loading' || report === null ? <p className="muted small">Writing the summary…</p> : null}
+        {report === 'loading' || report === null ? <p className="wk-muted wk-small">Writing the summary…</p> : null}
         {report && report !== 'loading' && 'error' in report ? <p className="wk-notice" data-tone="warn">{report.error}</p> : null}
         {report && report !== 'loading' && !('error' in report) ? (
           <ul style={{ margin: 0, paddingLeft: '1.1rem', display: 'grid', gap: '0.3rem' }}>
@@ -719,7 +719,7 @@ export default function WatchPanel(props: WatchPanelProps) {
       </section>
 
       <section className="wk-card">
-        <div className="between">
+        <div className="wk-between">
           <h3>{showOlder ? 'Every incident kept' : 'Incidents, last 24 hours'}</h3>
           {incidents.length > dayIncidents.length ? (
             <button type="button" className="wk-btn" data-kind="quiet" onClick={() => setShowOlder((value) => !value)}>
@@ -728,7 +728,7 @@ export default function WatchPanel(props: WatchPanelProps) {
           ) : null}
         </div>
         {(showOlder ? incidents : dayIncidents).length === 0 ? (
-          <p className="muted">No incidents yet.</p>
+          <p className="wk-muted">No incidents yet.</p>
         ) : (
           <table className="wk-table">
             <thead>
@@ -741,15 +741,15 @@ export default function WatchPanel(props: WatchPanelProps) {
             <tbody>
               {(showOlder ? incidents : dayIncidents).map((incident) => (
                 <tr key={incident.id} data-clickable="true" onClick={() => setSelectedIncident(incident.id === selectedIncident ? null : incident.id)}>
-                  <td className="small" style={{ whiteSpace: 'nowrap' }}>
+                  <td className="wk-small" style={{ whiteSpace: 'nowrap' }}>
                     {new Date(incident.openedAt).toLocaleDateString(undefined, { weekday: 'short' })} {formatClockTime(incident.openedAt)}
                   </td>
-                  <td className="small" style={{ whiteSpace: 'nowrap' }}>
+                  <td className="wk-small" style={{ whiteSpace: 'nowrap' }}>
                     {incident.status === 'active' ? <Badge tone={liveTone(incident) === 'idle' ? 'warn' : liveTone(incident)}>going on</Badge> : formatSpan((incident.resolvedAt ?? incident.updatedAt) - incident.openedAt)}
                   </td>
                   <td>
                     <Badge tone={incident.severity}>{SEVERITY_WORD[incident.severity] ?? incident.severity}</Badge> {incident.title}
-                    {incident.interrupted ? <span className="muted small"> · plugin restarted</span> : null}
+                    {incident.interrupted ? <span className="wk-muted wk-small"> · plugin restarted</span> : null}
                   </td>
                 </tr>
               ))}
@@ -759,19 +759,19 @@ export default function WatchPanel(props: WatchPanelProps) {
       </section>
 
       <section className="wk-card">
-        <div className="between">
+        <div className="wk-between">
           <h3>Replay the last 24 hours</h3>
           <button type="button" className="wk-btn" onClick={onReplay} disabled={replay === 'running'}>
             {replay === 'running' ? 'Replaying…' : 'Replay'}
           </button>
         </div>
-        <p className="muted small">
+        <p className="wk-muted wk-small">
           Runs a fresh watch over the recorded history, to see what it would have reported - useful after changing the sensitivity or exclusions.
           Needs a history provider (such as InfluxDB) on the server.
         </p>
         {replay && replay !== 'running' ? (
           replay.ok ? (
-            <div className="stack" style={{ gap: '0.4rem' }}>
+            <div className="wk-stack" style={{ gap: '0.4rem' }}>
               <p>
                 Over {typeof replay.pathsEvaluated === 'number' && replay.pathsEvaluated !== replay.pathsReplayed ? `${replay.pathsEvaluated} of ${replay.pathsReplayed} paths with data` : `${replay.pathsReplayed} paths`}
                 {replay.pathsSkipped ? `, ${replay.pathsSkipped} more not replayed` : ''}
@@ -788,7 +788,7 @@ export default function WatchPanel(props: WatchPanelProps) {
                   ))}
                 </ul>
               ) : null}
-              {replay.note ? <p className="muted small">{replay.note}</p> : null}
+              {replay.note ? <p className="wk-muted wk-small">{replay.note}</p> : null}
             </div>
           ) : (
             <p className="wk-notice" data-tone="warn">{replay.message}</p>
@@ -803,7 +803,7 @@ export default function WatchPanel(props: WatchPanelProps) {
   const inventoryReady = inventory && inventory !== 'loading' && !('error' in inventory) ? inventory : null;
   const habits = status?.habits ?? [];
   const learnedTab = (
-    <div className="stack">
+    <div className="wk-stack">
       <p>
         Nothing here was configured: the watch found it in this boat’s own data. It is why some things that look unusual are not reported - and a
         departure bigger or longer than any of these still is.
@@ -811,9 +811,9 @@ export default function WatchPanel(props: WatchPanelProps) {
 
       <section className="wk-card">
         <h3>Routine it no longer reports</h3>
-        <p className="muted small">Departures a path keeps making and coming back from on its own, over the last two weeks.</p>
+        <p className="wk-muted wk-small">Departures a path keeps making and coming back from on its own, over the last two weeks.</p>
         {habits.length === 0 ? (
-          <p className="muted">Nothing yet: a habit needs at least three such episodes over six hours.</p>
+          <p className="wk-muted">Nothing yet: a habit needs at least three such episodes over six hours.</p>
         ) : (
           <table className="wk-table">
             <tbody>
@@ -832,7 +832,7 @@ export default function WatchPanel(props: WatchPanelProps) {
 
       <section className="wk-card">
         <h3>Operating states</h3>
-        <p className="muted small">
+        <p className="wk-muted wk-small">
           Each path keeps a separate normal for each state the boat is in, so a running engine’s temperature is not compared with a cold one.
         </p>
         <div className="wk-chips">
@@ -841,13 +841,13 @@ export default function WatchPanel(props: WatchPanelProps) {
               <strong>{chip}</strong>
             </span>
           ))}
-          {(status?.operating?.length ?? 0) === 0 ? <span className="muted small">No operating state seen yet (engines, navigation state, charger…).</span> : null}
+          {(status?.operating?.length ?? 0) === 0 ? <span className="wk-muted wk-small">No operating state seen yet (engines, navigation state, charger…).</span> : null}
         </div>
         {(status?.regimeChanges ?? []).length > 0 ? (
           <ul className="wk-plain">
             {(status?.regimeChanges ?? []).slice(0, 8).map((change) => (
-              <li key={`${change.at}-${change.label}`} className="small">
-                <span className="muted">{formatClockTime(change.at)}</span> {change.label} · {change.affected} paths switched to their normal for it
+              <li key={`${change.at}-${change.label}`} className="wk-small">
+                <span className="wk-muted">{formatClockTime(change.at)}</span> {change.label} · {change.affected} paths switched to their normal for it
               </li>
             ))}
           </ul>
@@ -857,8 +857,8 @@ export default function WatchPanel(props: WatchPanelProps) {
             <h4 className="wk-section-title">States found to move other paths</h4>
             <ul className="wk-plain">
               {(inventoryReady.learnedStates ?? []).map((learned) => (
-                <li key={learned.driver} className="small">
-                  When <span className="mono">{learned.driver}</span> changes:{' '}
+                <li key={learned.driver} className="wk-small">
+                  When <span className="wk-mono">{learned.driver}</span> changes:{' '}
                   {learned.paths.map((item) => `${item.path.split('.').slice(-2).join(' ')}${item.lagMs ? ` (about ${formatSpan(item.lagMs)} later)` : ''}`).join(', ')}
                 </li>
               ))}
@@ -869,15 +869,15 @@ export default function WatchPanel(props: WatchPanelProps) {
 
       <section className="wk-card">
         <h3>After a restart</h3>
-        <p className="muted small">
+        <p className="wk-muted wk-small">
           How long each source takes to come back when the server or plugin restarts - so its reconnecting is not reported, and a source that does not
           come back is.
         </p>
-        {inventory === 'loading' || inventory === null ? <p className="muted small">Reading…</p> : null}
+        {inventory === 'loading' || inventory === null ? <p className="wk-muted wk-small">Reading…</p> : null}
         {inventory && inventory !== 'loading' && 'error' in inventory ? <p className="wk-notice" data-tone="warn">{inventory.error}</p> : null}
         {inventoryReady ? (
           (inventoryReady.restarts ?? []).length === 0 ? (
-            <p className="muted">No restart seen yet.</p>
+            <p className="wk-muted">No restart seen yet.</p>
           ) : (
             <table className="wk-table">
               <tbody>
@@ -898,16 +898,16 @@ export default function WatchPanel(props: WatchPanelProps) {
       {inventoryReady ? (
         <section className="wk-card">
           <h3>What it can check on this boat</h3>
-          <p className="muted small">
+          <p className="wk-muted wk-small">
             {inventoryReady.totals.seen} paths found, {inventoryReady.totals.watched} watched
             {inventoryReady.totals.skipped > 0 ? `, ${inventoryReady.totals.skipped} skipped by design` : ''}. Nothing is configured per boat: paths are
             picked up as they are published.
           </p>
           <ul className="wk-plain">
             {inventoryReady.capabilities.map((capability) => (
-              <li key={capability.id} className="small">
+              <li key={capability.id} className="wk-small">
                 <Badge tone={capability.available ? 'ok' : 'idle'}>{capability.available ? 'On' : 'Off'}</Badge> <strong>{capability.label}</strong>
-                <span className="muted">: {capability.available ? capability.detail : `not available - ${capability.detail}`}</span>
+                <span className="wk-muted">: {capability.available ? capability.detail : `not available - ${capability.detail}`}</span>
               </li>
             ))}
           </ul>
@@ -919,13 +919,13 @@ export default function WatchPanel(props: WatchPanelProps) {
   // ---- your watches ----------------------------------------------------------------
 
   const watchesTab = (
-    <div className="stack">
+    <div className="wk-stack">
       <p>
         Every path is already watched for unusual values without any of these. Add a limit of your own in plain words when you know one that matters - it
         is read back to you before it is added.
       </p>
       <section className="wk-card">
-        <div className="row">
+        <div className="wk-row">
           <input
             type="text"
             className="wk-input"
@@ -949,18 +949,18 @@ export default function WatchPanel(props: WatchPanelProps) {
         </div>
         {compiled && compiled !== 'working' ? (
           compiled.ok ? (
-            <div className="stack" style={{ gap: '0.3rem' }}>
+            <div className="wk-stack" style={{ gap: '0.3rem' }}>
               <p>
                 <strong>{compiled.description}</strong>
               </p>
-              {compiled.reading ? <p className="small" style={{ color: 'var(--wk-warn)' }}>{compiled.reading}</p> : null}
-              <p className="small" style={{ color: compiled.source === 'model' ? 'var(--wk-warn)' : 'var(--wk-muted)' }}>
+              {compiled.reading ? <p className="wk-small" style={{ color: 'var(--wk-warn)' }}>{compiled.reading}</p> : null}
+              <p className="wk-small" style={{ color: compiled.source === 'model' ? 'var(--wk-warn)' : 'var(--wk-muted)' }}>
                 {compiled.source === 'model'
                   ? `Interpreted by ${compiled.model ?? 'the model'}: check the reading above before adding it.`
                   : 'Read by the built-in reader, without a model.'}{' '}
                 {describeCompileEvidence(compiled)}
               </p>
-              <div className="row">
+              <div className="wk-row">
                 <button type="button" className="wk-btn" data-kind="primary" onClick={onAddRule}>
                   Add this watch
                 </button>
@@ -970,16 +970,16 @@ export default function WatchPanel(props: WatchPanelProps) {
               </div>
             </div>
           ) : (
-            <div className="stack" style={{ gap: '0.3rem' }}>
+            <div className="wk-stack" style={{ gap: '0.3rem' }}>
               <p className="wk-notice" data-tone="warn">{compiled.reason}</p>
               {compiled.assistNote ? (
-                <p className="muted small">
+                <p className="wk-muted wk-small">
                   {compiled.model ? `Also asked ${compiled.model}: ` : ''}
                   {compiled.assistNote}
                 </p>
               ) : null}
               {compiled.alternatives && compiled.alternatives.length > 0 ? (
-                <div className="row">
+                <div className="wk-row">
                   {compiled.alternatives.map((alternative) => (
                     <button key={alternative.path} type="button" className="wk-btn" title={alternative.path} onClick={() => onCompile(alternative.path)}>
                       {alternative.name}
@@ -994,14 +994,14 @@ export default function WatchPanel(props: WatchPanelProps) {
       <section className="wk-card">
         <h3>Your watches</h3>
         {(status?.rules ?? []).length === 0 ? (
-          <p className="muted">None yet.</p>
+          <p className="wk-muted">None yet.</p>
         ) : (
           <ul className="wk-plain">
             {(status?.rules ?? []).map((rule) => (
-              <li key={rule.id} className="row">
+              <li key={rule.id} className="wk-row">
                 {rule.firing ? <Badge tone="alert">Firing</Badge> : <Badge tone="ok">Quiet</Badge>}
                 <span style={{ fontWeight: rule.firing ? 700 : 400 }}>{rule.description}</span>
-                {rule.current ? <span className="muted small">now {rule.current}</span> : null}
+                {rule.current ? <span className="wk-muted wk-small">now {rule.current}</span> : null}
                 <button type="button" className="wk-btn" data-kind="quiet" onClick={() => onDeleteRule(rule.id)}>
                   Remove
                 </button>
@@ -1036,7 +1036,7 @@ export default function WatchPanel(props: WatchPanelProps) {
       <style>{PANEL_CSS}</style>
       <div className="wk-top">
         <h2>Watchkeeper</h2>
-        <span className="muted small">
+        <span className="wk-muted wk-small">
           {unreachable && status
             ? `Not refreshed since ${formatClockTime(updatedAt ?? undefined)}: what is shown may be out of date`
             : updatedAt
@@ -1050,7 +1050,7 @@ export default function WatchPanel(props: WatchPanelProps) {
           <span className="wk-dot" data-tone={unreachable ? 'idle' : lead.tone} />
           <span className="wk-hero-text">{unreachable && !status ? 'Watch status unavailable' : lead.text}</span>
         </div>
-        {lead.detail ? <p className="muted">{lead.detail}</p> : null}
+        {lead.detail ? <p className="wk-muted">{lead.detail}</p> : null}
         {status?.enabled && chips.length > 0 ? (
           <div className="wk-chips">
             {chips.map((chip) => (

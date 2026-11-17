@@ -29,14 +29,20 @@ export const PANEL_CSS = `
   max-width: 1280px;
 }
 .wk * { box-sizing: border-box; }
+/* The Signal K admin's own stylesheet (Bootstrap) styles bare elements: keep
+   its widths, margins and fonts off the panel's. */
+.wk button { width: auto; margin: 0; line-height: 1.3; text-transform: none; }
+.wk h2, .wk h3, .wk h4 { font-family: inherit; color: inherit; }
+.wk table { margin: 0; }
+.wk ul, .wk ol { margin-bottom: 0; }
 .wk p { margin: 0; }
 .wk h2, .wk h3, .wk h4 { margin: 0; line-height: 1.25; }
-.wk .muted { color: var(--wk-muted); }
-.wk .small { font-size: 0.9rem; }
-.wk .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; overflow-wrap: anywhere; }
-.wk .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-.wk .stack { display: grid; gap: 0.75rem; }
-.wk .between { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
+.wk .wk-muted { color: var(--wk-muted); }
+.wk .wk-small { font-size: 0.9rem; }
+.wk .wk-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; overflow-wrap: anywhere; }
+.wk .wk-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.wk .wk-stack { display: grid; gap: 0.75rem; }
+.wk .wk-between { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
 
 .wk-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
 .wk-top h2 { font-size: 1.35rem; }
@@ -136,7 +142,10 @@ export const PANEL_CSS = `
 .wk-spark { display: block; width: 120px; height: 28px; }
 .wk-spark-big { width: 100%; height: 64px; }
 .wk-spark-empty { font-size: 0.8rem; color: var(--wk-faint); }
-.wk-problem { padding: 0.8rem 0.9rem; border-top: 1px solid var(--wk-line); display: grid; gap: 0.45rem; }
+.wk-problem { padding: 0.8rem 0.9rem; border-top: 1px solid var(--wk-line); display: grid; gap: 0.35rem 1rem; grid-template-columns: minmax(0, 1fr) auto; }
+.wk-problem > * { grid-column: 1; }
+.wk-problem > .wk-actions { grid-column: 2; grid-row: 1 / span 2; align-self: start; justify-content: flex-end; }
+@media (max-width: 700px) { .wk-problem { grid-template-columns: minmax(0, 1fr); } .wk-problem > .wk-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; } }
 .wk-problem:first-child { border-top: none; }
 .wk-problem[data-tone='warn'] { background: #fffdf5; box-shadow: inset 4px 0 0 var(--wk-warn); }
 .wk-problem[data-tone='alert'] { background: #fff8f8; box-shadow: inset 4px 0 0 var(--wk-alert); }
