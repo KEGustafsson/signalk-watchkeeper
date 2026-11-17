@@ -89,7 +89,7 @@ function engineName(path: string): string {
  * `Night`, `Charger off` - rather than the gate paths' names: what every
  * path is being judged against just now.
  */
-export function operatingChips(entries: readonly WatchOperating[] | undefined): string[] {
+export function operatingChips(entries: readonly WatchOperating[] | undefined, knownOnly = false): string[] {
   const chips: string[] = [];
   const engines = (entries ?? []).filter((entry) => /^propulsion\.[^.]+\.(revolutions|state)$/.test(entry.path));
   if (engines.length > 0) {
@@ -106,7 +106,7 @@ export function operatingChips(entries: readonly WatchOperating[] | undefined): 
     else if (entry.path === 'watchkeeper.daylight') chips.push(capital(entry.state));
     else if (/charg/i.test(entry.path)) chips.push(entry.state === 'off' ? 'Charger off' : `Charger: ${entry.state}`);
     else if (/inverter/i.test(entry.path)) chips.push(entry.state === 'off' ? 'Inverter off' : `Inverter: ${entry.state}`);
-    else chips.push(`${entry.name}: ${entry.state}`);
+    else if (!knownOnly) chips.push(`${entry.name}: ${entry.state}`);
   }
   return chips;
 }

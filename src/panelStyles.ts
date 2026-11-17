@@ -148,4 +148,16 @@ export const PANEL_CSS = `
 .wk-also { font-size: 0.9rem; color: var(--wk-muted); }
 .wk-more { appearance: none; border: none; background: none; font: inherit; font-size: 0.9rem; color: var(--wk-accent); cursor: pointer; padding: 0.55rem 0.9rem; text-align: left; border-top: 1px solid var(--wk-line); width: 100%; }
 .wk-more:hover { background: var(--wk-sunken); }
+.wk-heading { font-size: 1.15rem; font-weight: 700; margin: 0.4rem 0 0 0; }
+.wk-allgood { padding: 1.1rem 1.2rem; border-radius: 12px; background: var(--wk-ok-soft); border: 1px solid var(--wk-ok-line); color: #14532d; font-size: 1.05rem; font-weight: 600; }
+.wk-problems { display: grid; gap: 0.7rem; }
+.wk-problem-card { border: 1px solid var(--wk-line); border-radius: 12px; background: var(--wk-surface); overflow: hidden; }
+.wk-problem-system { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; color: var(--wk-muted); padding: 0.55rem 0.9rem 0 0.9rem; }
+.wk-problem-card .wk-problem { border-top: none; }
+.wk-systems { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.wk-system { appearance: none; font: inherit; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.8rem; border-radius: 999px; border: 1px solid var(--wk-line); background: var(--wk-surface); color: var(--wk-ink); cursor: pointer; }
+.wk-system:hover { border-color: var(--wk-muted); }
+.wk-system[aria-pressed='true'] { border-color: var(--wk-accent); box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15); }
+.wk-system[data-tone='warn'] { border-color: var(--wk-warn-line); background: var(--wk-warn-soft); }
+.wk-system[data-tone='alert'] { border-color: var(--wk-alert-line); background: var(--wk-alert-soft); }
 `;

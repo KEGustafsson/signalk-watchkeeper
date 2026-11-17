@@ -10,7 +10,7 @@ import {
   storedRule
 } from './watchText.js';
 import { COPIED_MS, copyText } from './clipboard.js';
-import { formatSpan, habitLine, headline, operatingChips, ongoingFindings, restartLine, systemSummary, visibleRows } from './panelText.js';
+import { formatSpan, habitLine, headline, operatingChips, ongoingFindings, restartLine, systemSummary } from './panelText.js';
 import type { BoardFinding, BoardRow, BoardSystem, Tone, WatchBoard } from './panelText.js';
 import { Badge, SEVERITY_WORD, SparkLine, Timeline } from './panelParts.js';
 import { PANEL_CSS } from './panelStyles.js';
@@ -102,6 +102,7 @@ export default function WatchPanel(props: WatchPanelProps) {
   const [inventory, setInventory] = React.useState<WatchInventory | 'loading' | { error: string } | null>(null);
   const [report, setReport] = React.useState<WatchReport | 'loading' | { error: string } | null>(null);
   const [selectedIncident, setSelectedIncident] = React.useState<string | null>(null);
+  const [showOlder, setShowOlder] = React.useState<boolean>(false);
   const [ruleText, setRuleText] = React.useState<string>('');
   // Which compile request is current. A reply for text the operator has since
   // changed, or one overtaken by a later request, must not put its read-back
@@ -421,7 +422,7 @@ export default function WatchPanel(props: WatchPanelProps) {
 
   const incidents = status?.incidents ?? [];
   const ongoing = ongoingFindings(status?.incidents);
-  const lead = headline(unreachable && !status ? null : status, now);
+  const statusLead = headline(unreachable && !status ? null : status, now);
 
   // ---- the board ------------------------------------------------------------
 
@@ -429,21 +430,8 @@ export default function WatchPanel(props: WatchPanelProps) {
   const systemOfPath = new Map<string, string>();
   for (const system of boardReady?.systems ?? []) for (const row of system.rows) systemOfPath.set(row.path, system.name);
 
-  /** What went wrong elsewhere at the same time: the rest of this finding's incident, outside its tile. */
-  const alsoNow = (finding: BoardFinding, system: BoardSystem): string => {
-    const incident = incidents.find((item) => item.id === finding.incidentId);
-    if (!incident) return '';
-    const others = incident.findings.filter(
-      (item) => item.clearedAt === undefined && item.key !== finding.key && systemOfPath.get(item.path) !== system.name
-    );
-    if (others.length === 0) return '';
-    const names = others.slice(0, 3).map((item) => `${item.headline ?? item.title}${systemOfPath.get(item.path) ? ` (${systemOfPath.get(item.path)})` : ''}`);
-    return `At the same time: ${names.join('; ')}${others.length > 3 ? `; and ${others.length - 3} more` : ''}.`;
-  };
-
-  const renderProblem = (row: BoardRow, finding: BoardFinding, system: BoardSystem) => {
+  const renderProblem = (row: BoardRow, finding: BoardFinding) => {
     const open = details[finding.key] ?? false;
-    const also = alsoNow(finding, system);
     return (
       <div className="wk-problem" data-tone={finding.severity} key={finding.key}>
         <div className="wk-problem-head">
@@ -454,7 +442,6 @@ export default function WatchPanel(props: WatchPanelProps) {
         </div>
         <p className="wk-problem-sentence">{finding.sentence}</p>
         {row.spark && row.spark.length >= 2 ? <SparkLine points={row.spark} usual={row.usual} tone={finding.severity} big label={row.name} /> : null}
-        {also ? <p className="wk-also">{also}</p> : null}
         <div className="row">
           {finding.detector !== 'feed' ? (
             <>
@@ -517,40 +504,121 @@ export default function WatchPanel(props: WatchPanelProps) {
     </div>
   );
 
-  const renderTile = (system: BoardSystem) => {
-    const open = expanded[system.id] ?? false;
-    const rows = visibleRows(system.rows, open);
-    const hidden = system.rows.length - rows.length;
-    return (
-      <section className="wk-tile" data-tone={system.tone === 'near' ? 'ok' : system.tone} key={system.id}>
-        <header className="wk-tile-head">
-          <span className="wk-dot" data-tone={system.tone === 'near' ? 'ok' : system.tone} />
-          <span className="wk-tile-name">{system.name}</span>
-          <span className="wk-tile-summary">{systemSummary(system)}</span>
-        </header>
-        <div className="wk-tile-body">
-          {rows.map((row) =>
-            row.findings.length > 0 ? (
-              <div key={row.path}>{row.findings.map((finding) => renderProblem(row, finding, system))}</div>
-            ) : (
-              renderValueRow(row)
-            )
-          )}
-        </div>
-        {hidden > 0 || open ? (
-          <button type="button" className="wk-more" onClick={() => setExpanded((current) => ({ ...current, [system.id]: !open }))}>
-            {open ? 'Show fewer' : `Show all ${system.rows.length}`}
-          </button>
-        ) : null}
-      </section>
-    );
+  // The page answers one question first - does anything need my attention? -
+  // and only then, on request, what each system reads.
+  const systems = boardReady?.systems ?? [];
+  const problems = systems.flatMap((system) =>
+    system.rows.flatMap((row) => row.findings.map((finding) => ({ system, row, finding })))
+  );
+  problems.sort((a, b) => (a.finding.severity === b.finding.severity ? a.finding.openedAt - b.finding.openedAt : a.finding.severity === 'alert' ? -1 : 1));
+  // Findings that began together (one incident) are one card: a network
+  // blip that drops three devices' links is one event, not three.
+  const groups: Array<{ id: string; systems: string[]; items: Array<{ row: BoardRow; finding: BoardFinding }> }> = [];
+  for (const { system, row, finding } of problems) {
+    const id = finding.incidentId ?? finding.key;
+    let group = groups.find((item) => item.id === id);
+    if (!group) {
+      group = { id, systems: [], items: [] };
+      groups.push(group);
+    }
+    if (!group.systems.includes(system.name)) group.systems.push(system.name);
+    group.items.push({ row, finding });
+  }
+  const close = systems
+    .flatMap((system) => system.rows.filter((row) => row.tone === 'near').map((row) => ({ system, row })))
+    .sort((a, b) => (b.row.closeness ?? 0) - (a.row.closeness ?? 0))
+    .slice(0, 5);
+  const shownSystem = systems.find((system) => expanded[system.id]);
+
+  // The headline says what the board's list says: the worst, earliest problem
+  // in it, and how many more - one source for both.
+  const lead: { tone: Tone; text: string; detail: string } =
+    boardReady && status?.enabled
+      ? problems.length === 0
+        ? { tone: 'ok', text: 'All normal', detail: statusLead.tone === 'ok' ? statusLead.detail : '' }
+        : {
+            tone: problems.some((item) => item.finding.severity === 'alert') ? 'alert' : 'warn',
+            text: problems[0].finding.headline,
+            detail: `For ${formatSpan(now - problems[0].finding.openedAt)}${problems.length > 1 ? ` · ${problems.length - 1} more thing${problems.length === 2 ? '' : 's'} need${problems.length === 2 ? 's' : ''} attention` : ''}`
+          }
+      : statusLead;
+
+  const chipText = (system: BoardSystem): string => {
+    if (system.open > 0) return `${system.open} need${system.open === 1 ? 's' : ''} attention`;
+    const near = system.rows.filter((row) => row.tone === 'near').length;
+    if (near > 0) return `${near} near ${near === 1 ? 'its' : 'their'} limit`;
+    return `${system.rows.length} normal`;
   };
 
   const boatTab = (
     <div className="stack">
       {board === null ? <p className="muted">Reading the boat…</p> : null}
       {board && 'error' in board ? <p className="wk-notice" data-tone="warn">{board.error}</p> : null}
-      {boardReady ? <div className="wk-board">{boardReady.systems.map(renderTile)}</div> : null}
+      {boardReady ? (
+        <>
+          <section className="stack" style={{ gap: '0.6rem' }}>
+            <h3 className="wk-heading">Needs attention</h3>
+            {problems.length === 0 ? (
+              <div className="wk-allgood">Nothing needs attention. Every value is within what is normal for this boat in its current state.</div>
+            ) : (
+              <div className="wk-problems">
+                {groups.map((group) => (
+                  <div className="wk-problem-card" key={group.id}>
+                    <div className="wk-problem-system">
+                      {group.systems.join(' · ')}
+                      {group.items.length > 1 ? ` — ${group.items.length} things went wrong together` : ''}
+                    </div>
+                    {group.items.map(({ row, finding }) => renderProblem(row, finding))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {close.length > 0 ? (
+            <section className="stack" style={{ gap: '0.5rem' }}>
+              <h3 className="wk-heading">Getting close</h3>
+              <p className="muted small">Not reported yet: these are nearest to the level at which they would be.</p>
+              <div className="wk-tile">
+                {close.map(({ system, row }) => (
+                  <div key={row.path}>{renderValueRow({ ...row, name: `${row.name} · ${system.name}` })}</div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          <section className="stack" style={{ gap: '0.5rem' }}>
+            <h3 className="wk-heading">Systems</h3>
+            <div className="wk-systems">
+              {systems.map((system) => (
+                <button
+                  type="button"
+                  key={system.id}
+                  className="wk-system"
+                  data-tone={system.tone}
+                  aria-pressed={Boolean(expanded[system.id])}
+                  onClick={() => setExpanded(expanded[system.id] ? {} : { [system.id]: true })}
+                >
+                  <span className="wk-dot" data-tone={system.tone === 'near' ? 'warn' : system.tone} />
+                  <strong>{system.name}</strong>
+                  <span className="muted">{chipText(system)}</span>
+                </button>
+              ))}
+            </div>
+            {shownSystem ? (
+              <div className="wk-tile">
+                <header className="wk-tile-head">
+                  <span className="wk-tile-name">{shownSystem.name}</span>
+                  <span className="wk-tile-summary">{systemSummary(shownSystem)}</span>
+                </header>
+                <div className="wk-tile-body">{shownSystem.rows.map((row) => renderValueRow(row))}</div>
+              </div>
+            ) : (
+              <p className="muted small">Tap a system to see what each of its values reads now and what is normal for it.</p>
+            )}
+          </section>
+        </>
+      ) : null}
       {(status?.mutes?.length ?? 0) > 0 || (status?.lessSensitive?.length ?? 0) > 0 ? (
         <section className="wk-card">
           <h3>Quietened by you</h3>
@@ -651,8 +719,15 @@ export default function WatchPanel(props: WatchPanelProps) {
       </section>
 
       <section className="wk-card">
-        <h3>Every incident kept</h3>
-        {incidents.length === 0 ? (
+        <div className="between">
+          <h3>{showOlder ? 'Every incident kept' : 'Incidents, last 24 hours'}</h3>
+          {incidents.length > dayIncidents.length ? (
+            <button type="button" className="wk-btn" data-kind="quiet" onClick={() => setShowOlder((value) => !value)}>
+              {showOlder ? 'Last 24 hours only' : `Show ${incidents.length - dayIncidents.length} older`}
+            </button>
+          ) : null}
+        </div>
+        {(showOlder ? incidents : dayIncidents).length === 0 ? (
           <p className="muted">No incidents yet.</p>
         ) : (
           <table className="wk-table">
@@ -664,7 +739,7 @@ export default function WatchPanel(props: WatchPanelProps) {
               </tr>
             </thead>
             <tbody>
-              {incidents.map((incident) => (
+              {(showOlder ? incidents : dayIncidents).map((incident) => (
                 <tr key={incident.id} data-clickable="true" onClick={() => setSelectedIncident(incident.id === selectedIncident ? null : incident.id)}>
                   <td className="small" style={{ whiteSpace: 'nowrap' }}>
                     {new Date(incident.openedAt).toLocaleDateString(undefined, { weekday: 'short' })} {formatClockTime(incident.openedAt)}
@@ -941,7 +1016,7 @@ export default function WatchPanel(props: WatchPanelProps) {
   // ---- the page ----------------------------------------------------------------------
 
   const chips: Array<{ text: string; tone?: Tone; title?: string }> = [];
-  for (const chip of operatingChips(status?.operating)) chips.push({ text: chip, title: 'The operating state now: each path is judged against what it normally reads in it.' });
+  for (const chip of operatingChips(status?.operating, true)) chips.push({ text: chip, title: 'The operating state now: each path is judged against what it normally reads in it.' });
   if (status?.paths) {
     const { watched, learning, relearning } = status.paths;
     chips.push({
@@ -954,7 +1029,7 @@ export default function WatchPanel(props: WatchPanelProps) {
   if (status?.mutes && status.mutes.length > 0) chips.push({ text: `${status.mutes.length} muted`, tone: 'warn' });
 
   const firing = (status?.rules ?? []).filter((rule) => rule.firing).length;
-  const counts: Partial<Record<Tab, number>> = { boat: ongoing.length, watches: firing };
+  const counts: Partial<Record<Tab, number>> = { boat: boardReady ? problems.length : ongoing.length, watches: firing };
 
   return (
     <section className="wk">
@@ -975,7 +1050,6 @@ export default function WatchPanel(props: WatchPanelProps) {
           <span className="wk-dot" data-tone={unreachable ? 'idle' : lead.tone} />
           <span className="wk-hero-text">{unreachable && !status ? 'Watch status unavailable' : lead.text}</span>
         </div>
-        {lead.sentence ? <p style={{ fontSize: '1.05rem' }}>{lead.sentence}</p> : null}
         {lead.detail ? <p className="muted">{lead.detail}</p> : null}
         {status?.enabled && chips.length > 0 ? (
           <div className="wk-chips">
