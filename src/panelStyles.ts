@@ -6,7 +6,7 @@
 export const PANEL_CSS = `
 .wk {
   --wk-ink: #0f172a;
-  --wk-muted: #475569;
+  --wk-muted: #334155;
   --wk-faint: #94a3b8;
   --wk-line: #e2e8f0;
   --wk-surface: #ffffff;
@@ -24,15 +24,15 @@ export const PANEL_CSS = `
   --wk-band: rgba(21, 128, 61, 0.12);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--wk-ink);
-  font-size: 15px;
-  line-height: 1.45;
-  max-width: 1100px;
+  font-size: 16px;
+  line-height: 1.5;
+  max-width: 1280px;
 }
 .wk * { box-sizing: border-box; }
 .wk p { margin: 0; }
 .wk h2, .wk h3, .wk h4 { margin: 0; line-height: 1.25; }
 .wk .muted { color: var(--wk-muted); }
-.wk .small { font-size: 0.85rem; }
+.wk .small { font-size: 0.9rem; }
 .wk .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; overflow-wrap: anywhere; }
 .wk .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .wk .stack { display: grid; gap: 0.75rem; }
@@ -114,4 +114,38 @@ export const PANEL_CSS = `
 .wk-timeline { display: block; width: 100%; }
 .wk-timeline rect[data-bar] { cursor: pointer; }
 .wk-empty { padding: 1.2rem; text-align: center; color: var(--wk-muted); border: 1px dashed var(--wk-line); border-radius: 10px; }
+
+.wk-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 0.9rem; align-items: start; }
+@media (max-width: 420px) { .wk-board { grid-template-columns: minmax(0, 1fr); } }
+.wk-tile { border: 1px solid var(--wk-line); border-radius: 12px; background: var(--wk-surface); overflow: hidden; }
+.wk-tile[data-tone='warn'] { border-color: var(--wk-warn-line); }
+.wk-tile[data-tone='alert'] { border-color: var(--wk-alert-line); }
+.wk-tile-head { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.9rem; background: var(--wk-sunken); border-bottom: 1px solid var(--wk-line); }
+.wk-tile[data-tone='warn'] .wk-tile-head { background: var(--wk-warn-soft); }
+.wk-tile[data-tone='alert'] .wk-tile-head { background: var(--wk-alert-soft); }
+.wk-tile-name { font-size: 1.1rem; font-weight: 700; }
+.wk-tile-summary { margin-left: auto; font-size: 0.88rem; color: var(--wk-muted); text-align: right; }
+.wk-tile-body { display: grid; }
+.wk-vrow { display: grid; grid-template-columns: minmax(0, 1fr) auto 120px; gap: 0.2rem 0.75rem; align-items: center; padding: 0.5rem 0.9rem; border-top: 1px solid var(--wk-line); }
+.wk-vrow:first-child { border-top: none; }
+.wk-vrow[data-tone='near'] { box-shadow: inset 3px 0 0 var(--wk-warn-line); }
+.wk-vrow[data-tone='learning'], .wk-vrow[data-tone='muted'] { color: var(--wk-muted); }
+.wk-vname { font-weight: 500; overflow-wrap: anywhere; }
+.wk-vnorm { font-size: 0.84rem; color: var(--wk-muted); }
+.wk-vvalue { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; font-size: 1.02rem; }
+.wk-spark { display: block; width: 120px; height: 28px; }
+.wk-spark-big { width: 100%; height: 64px; }
+.wk-spark-empty { font-size: 0.8rem; color: var(--wk-faint); }
+.wk-problem { padding: 0.8rem 0.9rem; border-top: 1px solid var(--wk-line); display: grid; gap: 0.45rem; }
+.wk-problem:first-child { border-top: none; }
+.wk-problem[data-tone='warn'] { background: #fffdf5; box-shadow: inset 4px 0 0 var(--wk-warn); }
+.wk-problem[data-tone='alert'] { background: #fff8f8; box-shadow: inset 4px 0 0 var(--wk-alert); }
+.wk-problem-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+.wk-problem-title { font-size: 1.08rem; font-weight: 700; }
+.wk-problem[data-tone='warn'] .wk-problem-title { color: #92400e; }
+.wk-problem[data-tone='alert'] .wk-problem-title { color: #991b1b; }
+.wk-problem-sentence { font-size: 1rem; }
+.wk-also { font-size: 0.9rem; color: var(--wk-muted); }
+.wk-more { appearance: none; border: none; background: none; font: inherit; font-size: 0.9rem; color: var(--wk-accent); cursor: pointer; padding: 0.55rem 0.9rem; text-align: left; border-top: 1px solid var(--wk-line); width: 100%; }
+.wk-more:hover { background: var(--wk-sunken); }
 `;

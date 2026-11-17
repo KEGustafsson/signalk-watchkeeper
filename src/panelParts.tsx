@@ -123,3 +123,39 @@ export function Badge(props: { readonly tone: Tone; readonly children: string })
 
 export const SEVERITY_WORD: Record<string, string> = { alert: 'Alert', warn: 'Warning' };
 
+
+/**
+ * A path's last hour, small, over its usual band: for a board row (`big`
+ * false) or a problem (`big` true, taller, with its band in words below).
+ */
+export function SparkLine(props: {
+  readonly points: ReadonlyArray<readonly [number, number]> | undefined;
+  readonly usual?: { readonly low: number; readonly high: number; readonly lowText: string; readonly highText: string };
+  readonly tone: string;
+  readonly big?: boolean;
+  readonly label: string;
+}) {
+  const points = props.points ?? [];
+  const width = props.big ? 320 : 120;
+  const height = props.big ? 64 : 28;
+  const band = props.usual
+    ? { mean: (props.usual.low + props.usual.high) / 2, low: props.usual.low, high: props.usual.high, warnLow: Number.NaN, warnHigh: Number.NaN, meanText: '', lowText: props.usual.lowText, highText: props.usual.highText }
+    : undefined;
+  const geometry = trendGeometry(points, band, width, height);
+  if (!geometry.line) return <span className="wk-spark-empty">{props.big ? 'No trend yet' : ''}</span>;
+  const colour = TONE_COLOUR[props.tone] ?? (props.tone === 'near' ? TONE_COLOUR.warn : '#334155');
+  const spanMs = points.length > 1 ? points[points.length - 1][0] - points[0][0] : 0;
+  return (
+    <svg
+      className={props.big ? 'wk-spark wk-spark-big' : 'wk-spark'}
+      role="img"
+      aria-label={`${props.label}, last ${formatSpan(spanMs)}${props.usual ? `, normally ${props.usual.lowText} to ${props.usual.highText}` : ''}`}
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+    >
+      {geometry.band ? <rect x="0" y={geometry.band.y0} width={width} height={Math.max(1, geometry.band.y1 - geometry.band.y0)} fill="rgba(21,128,61,0.14)" /> : null}
+      <polyline fill="none" stroke={colour} strokeWidth={props.big ? 2 : 1.6} strokeLinejoin="round" points={geometry.line} vectorEffect="non-scaling-stroke" />
+      {geometry.last ? <circle cx={geometry.last.x} cy={geometry.last.y} r={props.big ? 3 : 2.2} fill={colour} /> : null}
+    </svg>
+  );
+}

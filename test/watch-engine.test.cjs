@@ -562,6 +562,30 @@ describe('watch engine: incidents', () => {
     assert.equal(formatValue('networking.edgeLink.boat.rtt', 95.808, undefined, 1), '95.8');
   });
 
+  it('shows the boat by system, each path with its value, its normal and its problem in plain words', () => {
+    const engine = newEngine();
+    const rand = noise(52);
+    const voltage = 'electrical.batteries.house.voltage';
+    const rtt = 'networking.edgeLink.boat.rtt';
+    let t = run(engine, T0, T0 + 40 * MINUTE, SECOND * 5, () => [[voltage, 13.9 + 0.02 * rand()], [rtt, 90 + 3 * rand()], ['navigation.state', 'moored']]);
+    t = run(engine, t, t + 4 * MINUTE, SECOND * 5, (now) => [[voltage, 13.9 - ((now - t) / MINUTE) * 0.4 + 0.02 * rand()], [rtt, 90 + 3 * rand()], ['navigation.state', 'moored']]);
+    const board = engine.board(t);
+    const electrical = board.systems.find((system) => system.id === 'electrical');
+    assert.equal(board.systems[0].id, 'electrical', 'the system with a problem comes first');
+    assert.equal(electrical.tone, 'alert');
+    const battery = electrical.rows[0];
+    assert.equal(battery.name, 'House battery voltage');
+    assert.match(battery.value, / V$/);
+    assert.equal(battery.findings[0].headline, 'House battery voltage is low');
+    assert.match(battery.findings[0].sentence, /^1\d\.\d\d V\. Normally 13\.\d\d V – 13\.\d\d V \(moored\)\. Falling 0\.\d\d V a minute\.$/);
+    assert.match(battery.findings[0].details, /its normal variation/);
+    const network = board.systems.find((system) => system.id === 'network');
+    assert.equal(network.name, 'Network');
+    assert.equal(network.rows[0].name, 'Edge link boat rtt', 'the system word is the tile\'s');
+    assert.equal(network.rows[0].tone, 'ok');
+    assert.ok(network.rows[0].usual && network.rows[0].spark.length >= 2);
+  });
+
   it('names paths the way an operator would, with units inferred where no metadata exists', () => {
     const { describePath, formatValue } = require('../lib/watch/format.cjs');
     assert.equal(describePath('electrical.batteries.house.voltage'), 'House battery voltage');

@@ -127,7 +127,7 @@ export type Tone = 'ok' | 'warn' | 'alert' | 'idle';
  * The one line the panel leads with: what needs attention now, by name -
  * or that nothing does - and since when.
  */
-export function headline(status: WatchStatus | null, now: number): { tone: Tone; text: string; detail: string } {
+export function headline(status: WatchStatus | null, now: number): { tone: Tone; text: string; detail: string; sentence?: string } {
   if (!status) return { tone: 'idle', text: 'Reading the watch…', detail: '' };
   if (!status.enabled) return { tone: 'idle', text: 'The watch is off', detail: 'Switch on “Turn on Watchkeeper” in the plugin settings.' };
   const open = ongoingFindings(status.incidents);
@@ -145,8 +145,9 @@ export function headline(status: WatchStatus | null, now: number): { tone: Tone;
   const more = open.length - 1;
   return {
     tone,
-    text: first.title,
-    detail: `For ${formatSpan(now - first.openedAt)}${more > 0 ? ` · ${more} more thing${more === 1 ? '' : 's'} need${more === 1 ? 's' : ''} attention` : ''}`
+    text: first.headline ?? first.title,
+    detail: `For ${formatSpan(now - first.openedAt)}${more > 0 ? ` · ${more} more thing${more === 1 ? '' : 's'} need${more === 1 ? 's' : ''} attention` : ''}`,
+    ...(first.sentence ? { sentence: first.sentence } : {})
   };
 }
 
@@ -277,4 +278,66 @@ export function pathLabel(path: string, title?: string): string {
   }
   const parts = path.split('.');
   return parts.slice(-2).join(' ');
+}
+
+export interface BoardFinding {
+  readonly key: string;
+  readonly detector: string;
+  readonly path: string;
+  readonly severity: 'warn' | 'alert';
+  readonly headline: string;
+  readonly sentence: string;
+  readonly details: string;
+  readonly openedAt: number;
+  readonly incidentId?: string;
+}
+
+export interface BoardRow {
+  readonly path: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly value: string;
+  readonly tone: 'alert' | 'warn' | 'near' | 'ok' | 'learning' | 'muted';
+  readonly findings: readonly BoardFinding[];
+  readonly closeness?: number;
+  readonly direction?: 'high' | 'low';
+  readonly usual?: { readonly low: number; readonly high: number; readonly lowText: string; readonly highText: string };
+  readonly spark?: ReadonlyArray<readonly [number, number]>;
+  readonly learning?: number;
+  readonly regime?: string;
+  readonly muted?: boolean;
+}
+
+export interface BoardSystem {
+  readonly id: string;
+  readonly name: string;
+  readonly tone: 'alert' | 'warn' | 'near' | 'ok';
+  readonly open: number;
+  readonly learning: number;
+  readonly rows: readonly BoardRow[];
+}
+
+export interface WatchBoard {
+  readonly at: number;
+  readonly systems: readonly BoardSystem[];
+}
+
+/** How many of a tile's rows it shows before "show all": every problem, and the closest few. */
+export function visibleRows(rows: readonly BoardRow[], expanded: boolean, base = 6): BoardRow[] {
+  if (expanded) return rows.slice();
+  const problems = rows.filter((row) => row.findings.length > 0);
+  const rest = rows.filter((row) => row.findings.length === 0);
+  return [...problems, ...rest.slice(0, Math.max(0, base - problems.length))];
+}
+
+/** A tile's summary: `2 need attention · 23 values`, `all 23 normal`, `4 still learning`. */
+export function systemSummary(system: BoardSystem): string {
+  const count = system.rows.length;
+  const parts: string[] = [];
+  if (system.open > 0) parts.push(`${system.open} need${system.open === 1 ? 's' : ''} attention`);
+  const near = system.rows.filter((row) => row.tone === 'near').length;
+  if (near > 0) parts.push(`${near} near ${near === 1 ? 'its' : 'their'} limit`);
+  if (system.learning > 0) parts.push(`${system.learning} still learning`);
+  if (parts.length === 0) return count === 1 ? 'normal' : `all ${count} normal`;
+  return `${parts.join(' · ')} · ${count} value${count === 1 ? '' : 's'}`;
 }

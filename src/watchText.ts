@@ -15,6 +15,9 @@ export interface WatchFinding {
   readonly severity: WatchSeverity;
   readonly title: string;
   readonly message: string;
+  /** The same in everyday words, for the panel. */
+  readonly headline?: string;
+  readonly sentence?: string;
   readonly openedAt: number;
   readonly clearedAt?: number;
   readonly incidentId?: string;

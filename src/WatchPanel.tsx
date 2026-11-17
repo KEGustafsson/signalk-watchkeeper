@@ -4,20 +4,17 @@ import {
   incidentText,
   omittedText,
   reportText,
-  unusualText,
   describeCompileEvidence,
   describeDetectorCounts,
-  describeInventoryRow,
   formatClockTime,
   storedRule
 } from './watchText.js';
 import { COPIED_MS, copyText } from './clipboard.js';
-import { formatSpan, habitLine, headline, operatingChips, ongoingFindings, pathLabel, restartLine, warnFraction } from './panelText.js';
-import type { Tone, WatchSeries } from './panelText.js';
-import { Badge, SEVERITY_WORD, Timeline, TrendChart } from './panelParts.js';
-import type { SeriesState } from './panelParts.js';
+import { formatSpan, habitLine, headline, operatingChips, ongoingFindings, restartLine, systemSummary, visibleRows } from './panelText.js';
+import type { BoardFinding, BoardRow, BoardSystem, Tone, WatchBoard } from './panelText.js';
+import { Badge, SEVERITY_WORD, SparkLine, Timeline } from './panelParts.js';
 import { PANEL_CSS } from './panelStyles.js';
-import type { WatchFinding, WatchIncident, WatchInventory, WatchReplayResult, WatchReport, WatchRuleCompileResult, WatchStatus, WatchUnusualRow } from './watchText.js';
+import type { WatchIncident, WatchInventory, WatchReplayResult, WatchReport, WatchRuleCompileResult, WatchStatus } from './watchText.js';
 
 interface WatchPanelProps {
   readonly fetchImpl?: typeof fetch;
@@ -25,22 +22,21 @@ interface WatchPanelProps {
   readonly endpoint: (route: string) => string;
 }
 
-type Tab = 'now' | 'history' | 'learned' | 'paths' | 'watches';
+type Tab = 'boat' | 'history' | 'learned' | 'watches';
 
 const TABS: ReadonlyArray<{ readonly id: Tab; readonly label: string }> = [
-  { id: 'now', label: 'Now' },
+  { id: 'boat', label: 'Boat' },
   { id: 'history', label: 'Last 24 h' },
   { id: 'learned', label: 'What it has learned' },
-  { id: 'paths', label: 'Paths' },
   { id: 'watches', label: 'Your watches' }
 ];
 
 const COPY_REFUSED = 'This browser did not allow copying, so the text is shown below: select it and copy it by hand.';
 
-// The status route reads in-memory state only, so polling it is cheap. The
-// trends and the ranking are re-read less often.
+// The status route reads in-memory state only, so polling it is cheap; the
+// board, with every path's last hour, a little less often.
 const POLL_MS = 10000;
-const TREND_MS = 60000;
+const BOARD_MS = 15000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TAB_KEY = 'signalk-watchkeeper.tab';
 
@@ -78,14 +74,10 @@ function selectAll(area: HTMLTextAreaElement): void {
 function readTab(): Tab {
   try {
     const saved = globalThis.localStorage?.getItem(TAB_KEY);
-    return TABS.some((tab) => tab.id === saved) ? (saved as Tab) : 'now';
+    return TABS.some((tab) => tab.id === saved) ? (saved as Tab) : 'boat';
   } catch {
-    return 'now';
+    return 'boat';
   }
-}
-
-function canTrend(finding: WatchFinding): boolean {
-  return !finding.detector.startsWith('gnss.') && finding.detector !== 'feed' && finding.detector !== 'rule';
 }
 
 /** The worst severity among an incident's findings that are still going. */
@@ -100,14 +92,14 @@ export default function WatchPanel(props: WatchPanelProps) {
   const [unreachable, setUnreachable] = React.useState<boolean>(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [tab, setTabState] = React.useState<Tab>(readTab());
-  const [trends, setTrends] = React.useState<Record<string, { readonly at: number; readonly series: SeriesState }>>({});
+  const [board, setBoard] = React.useState<WatchBoard | { error: string } | null>(null);
+  const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
+  const [details, setDetails] = React.useState<Record<string, boolean>>({});
   const [replay, setReplay] = React.useState<WatchReplayResult | 'running' | null>(null);
   const [refresh, setRefresh] = React.useState<number>(0);
   const [now, setNow] = React.useState<number>(Date.now());
   const [updatedAt, setUpdatedAt] = React.useState<number | null>(null);
   const [inventory, setInventory] = React.useState<WatchInventory | 'loading' | { error: string } | null>(null);
-  const [inventoryFilter, setInventoryFilter] = React.useState<string>('');
-  const [openPath, setOpenPath] = React.useState<string | null>(null);
   const [report, setReport] = React.useState<WatchReport | 'loading' | { error: string } | null>(null);
   const [selectedIncident, setSelectedIncident] = React.useState<string | null>(null);
   const [ruleText, setRuleText] = React.useState<string>('');
@@ -116,9 +108,8 @@ export default function WatchPanel(props: WatchPanelProps) {
   // (and its "Add this watch") beside different text.
   const [compileGeneration] = React.useState<{ current: number }>({ current: 0 });
   const [compiled, setCompiled] = React.useState<WatchRuleCompileResult | 'working' | null>(null);
-  const [unusual, setUnusual] = React.useState<readonly WatchUnusualRow[] | 'loading' | { error: string } | null>(null);
-  // What was last copied: 'report', 'unusual' or an incident id. It reads
-  // "Copied" for a moment, then as a button again.
+  // What was last copied: 'report' or an incident id. It reads "Copied" for a
+  // moment, then as a button again.
   const [copied, setCopied] = React.useState<string | null>(null);
   // Text the browser would not copy by either means, shown for copying by hand.
   const [manualCopy, setManualCopy] = React.useState<string | null>(null);
@@ -132,8 +123,6 @@ export default function WatchPanel(props: WatchPanelProps) {
     alive: true,
     latest: 0
   });
-  // Which trends are being fetched, so a poll does not ask twice.
-  const [inFlight] = React.useState<{ paths: Set<string> }>({ paths: new Set() });
 
   const setTab = React.useCallback((next: Tab) => {
     setTabState(next);
@@ -235,47 +224,31 @@ export default function WatchPanel(props: WatchPanelProps) {
     [fetchImpl, props.endpoint]
   );
 
-  const loadTrend = React.useCallback(
-    async (path: string) => {
-      if (inFlight.paths.has(path)) return;
-      inFlight.paths.add(path);
-      setTrends((previous) => (previous[path] ? previous : { ...previous, [path]: { at: Date.now(), series: 'loading' } }));
-      try {
-        const { ok, body } = await getJson(`/watch/series?path=${encodeURIComponent(path)}`);
-        const series = ok ? (body as WatchSeries) : undefined;
-        const enough = series && ((series.minutes?.length ?? 0) >= 2 || (series.recent?.length ?? 0) >= 2);
-        setTrends((previous) => ({ ...previous, [path]: { at: Date.now(), series: enough ? series : 'none' } }));
-      } catch {
-        setTrends((previous) => ({ ...previous, [path]: { at: Date.now(), series: 'none' } }));
-      } finally {
-        inFlight.paths.delete(path);
-      }
-    },
-    [getJson, inFlight]
-  );
+  const enabled = Boolean(status?.enabled);
 
-  // What is going on now is drawn without being asked for: the trend of
-  // each finding still open, refreshed every minute.
-  const ongoing = ongoingFindings(status?.incidents);
-  const ongoingPaths = ongoing.filter(canTrend).map((finding) => finding.path).slice(0, 12);
-  const ongoingKey = ongoingPaths.join('|');
+  // The board, while it is shown: read at once and every fifteen seconds.
   React.useEffect(() => {
-    for (const path of ongoingPaths) {
-      const known = trends[path];
-      if (!known || (known.series !== 'loading' && now - known.at >= TREND_MS)) void loadTrend(path);
-    }
-    // `trends` is read, not watched: the poll (`now`) is the clock.
-  }, [ongoingKey, now, loadTrend]);
-
-  const loadUnusual = React.useCallback(async () => {
-    setUnusual((current) => (Array.isArray(current) ? current : 'loading'));
-    try {
-      const { ok, status: code, body } = await getJson('/watch/unusual');
-      setUnusual(ok ? ((body as { rows?: readonly WatchUnusualRow[] }).rows ?? []) : { error: errorText(code, body, 'Could not rank paths.') });
-    } catch (error) {
-      setUnusual({ error: error instanceof Error ? error.message : 'Could not rank paths.' });
-    }
-  }, [getJson]);
+    if (!enabled || tab !== 'boat' || typeof fetchImpl !== 'function') return;
+    let active = true;
+    const gate = createLatestGate();
+    const load = () => {
+      const turn = gate.begin();
+      getJson('/watch/board')
+        .then(({ ok, status: code, body }) => {
+          if (!active || !gate.accept(turn)) return;
+          setBoard(ok ? (body as WatchBoard) : { error: errorText(code, body, 'Could not read the board.') });
+        })
+        .catch((error: unknown) => {
+          if (active && gate.accept(turn)) setBoard({ error: error instanceof Error ? error.message : 'Could not read the board.' });
+        });
+    };
+    load();
+    const timer = setInterval(load, BOARD_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [enabled, tab, getJson, fetchImpl, refresh]);
 
   const loadReport = React.useCallback(async () => {
     setReport((current) => (current && current !== 'loading' && !('error' in current) ? current : 'loading'));
@@ -297,16 +270,13 @@ export default function WatchPanel(props: WatchPanelProps) {
     }
   }, [getJson]);
 
-  // Each tab reads what it shows when it is opened, and again every minute
-  // while it stays open.
-  const minute = Math.floor(now / TREND_MS);
-  const enabled = Boolean(status?.enabled);
+  // The other tabs read what they show when opened, and every minute while open.
+  const minute = Math.floor(now / 60000);
   React.useEffect(() => {
     if (!enabled) return;
-    if (tab === 'now') void loadUnusual();
     if (tab === 'history') void loadReport();
-    if (tab === 'learned' || tab === 'paths') void loadInventory();
-  }, [tab, minute, enabled, loadUnusual, loadReport, loadInventory]);
+    if (tab === 'learned') void loadInventory();
+  }, [tab, minute, enabled, loadReport, loadInventory]);
 
   const onMute = React.useCallback(
     async (path: string, minutes: number) => {
@@ -449,181 +419,141 @@ export default function WatchPanel(props: WatchPanelProps) {
     [changeRule]
   );
 
-  const onOpenPath = React.useCallback(
-    (path: string) => {
-      setOpenPath((current) => (current === path ? null : path));
-      const known = trends[path];
-      if (!known || (known.series !== 'loading' && Date.now() - known.at >= TREND_MS)) void loadTrend(path);
-    },
-    [loadTrend, trends]
-  );
-
   const incidents = status?.incidents ?? [];
-  const activeIncidents = incidents.filter((incident) => incident.status === 'active' && incident.findings.some((finding) => finding.clearedAt === undefined));
+  const ongoing = ongoingFindings(status?.incidents);
   const lead = headline(unreachable && !status ? null : status, now);
 
-  // ---- pieces ---------------------------------------------------------------
+  // ---- the board ------------------------------------------------------------
 
-  const findingActions = (finding: WatchFinding) =>
-    finding.detector === 'feed' ? null : (
-      <div className="row">
-        <button type="button" className="wk-btn" title="No notification from this path for an hour." onClick={() => onMute(finding.path, 60)}>
-          Mute 1 h
-        </button>
-        <button
-          type="button"
-          className="wk-btn"
-          title="No notification from this path for a day - for something you know about, such as a plugin with nothing to read while moored."
-          onClick={() => onMute(finding.path, 24 * 60)}
-        >
-          Mute 1 day
-        </button>
-        {finding.detector !== 'rule' ? (
-          <button
-            type="button"
-            className="wk-btn"
-            title="This path then needs a bigger change before it is reported again. Wears off over a few weeks."
-            onClick={() => onFeedback(finding.path, false)}
-          >
-            Not useful
-          </button>
-        ) : null}
-      </div>
+  const boardReady = board && !('error' in board) ? board : null;
+  const systemOfPath = new Map<string, string>();
+  for (const system of boardReady?.systems ?? []) for (const row of system.rows) systemOfPath.set(row.path, system.name);
+
+  /** What went wrong elsewhere at the same time: the rest of this finding's incident, outside its tile. */
+  const alsoNow = (finding: BoardFinding, system: BoardSystem): string => {
+    const incident = incidents.find((item) => item.id === finding.incidentId);
+    if (!incident) return '';
+    const others = incident.findings.filter(
+      (item) => item.clearedAt === undefined && item.key !== finding.key && systemOfPath.get(item.path) !== system.name
     );
+    if (others.length === 0) return '';
+    const names = others.slice(0, 3).map((item) => `${item.headline ?? item.title}${systemOfPath.get(item.path) ? ` (${systemOfPath.get(item.path)})` : ''}`);
+    return `At the same time: ${names.join('; ')}${others.length > 3 ? `; and ${others.length - 3} more` : ''}.`;
+  };
 
-  const renderFinding = (finding: WatchFinding, live: boolean) => (
-    <div className="wk-finding" key={`${finding.key}-${finding.openedAt}`}>
-      <div className="stack" style={{ gap: '0.3rem' }}>
-        <div className="row" style={{ gap: '0.4rem' }}>
-          <Badge tone={finding.severity}>{SEVERITY_WORD[finding.severity] ?? finding.severity}</Badge>
-          <span className="wk-finding-title">{finding.title}</span>
-        </div>
-        <p className="wk-finding-message">{finding.message}</p>
-        <p className="muted small">
-          Since {formatClockTime(finding.openedAt)} ({formatSpan(now - finding.openedAt)})
-        </p>
-        {live ? findingActions(finding) : null}
-      </div>
-      <div>{canTrend(finding) ? <TrendChart series={trends[finding.path]?.series} tone={finding.severity} label={pathLabel(finding.path, finding.title)} /> : null}</div>
-    </div>
-  );
-
-  const renderIncident = (incident: WatchIncident, live: boolean) => {
-    const open = incident.findings.filter((finding) => finding.clearedAt === undefined);
-    const cleared = incident.findings.filter((finding) => finding.clearedAt !== undefined);
-    const tone = live ? liveTone(incident) : incident.severity;
-    const until = incident.status === 'active' ? now : incident.resolvedAt ?? incident.updatedAt;
+  const renderProblem = (row: BoardRow, finding: BoardFinding, system: BoardSystem) => {
+    const open = details[finding.key] ?? false;
+    const also = alsoNow(finding, system);
     return (
-      <article className="wk-card" data-tone={tone} key={incident.id}>
-        <div className="between">
-          <h3>{incident.title}</h3>
+      <div className="wk-problem" data-tone={finding.severity} key={finding.key}>
+        <div className="wk-problem-head">
+          <span className="wk-problem-title">{finding.headline}</span>
           <span className="muted small">
-            {formatClockTime(incident.openedAt)}
-            {incident.status === 'active' ? '' : `–${formatClockTime(incident.resolvedAt)}`} · {formatSpan(until - incident.openedAt)}
-            {incident.interrupted ? ' · plugin restarted' : ''}
+            for {formatSpan(now - finding.openedAt)} · since {formatClockTime(finding.openedAt)}
           </span>
         </div>
-        {live ? open.map((finding) => renderFinding(finding, true)) : null}
-        {(live ? cleared : incident.findings).length > 0 ? (
-          <details open={!live}>
-            <summary>
-              {live
-                ? `${cleared.length} earlier sign${cleared.length === 1 ? '' : 's'} in this incident, now cleared`
-                : `${incident.findings.length} finding${incident.findings.length === 1 ? '' : 's'}`}
-            </summary>
-            <ul className="wk-plain">
-              {(live ? cleared : incident.findings).map((finding) => (
-                <li key={`${finding.key}-${finding.openedAt}`}>
-                  <span className="small muted">
-                    {formatClockTime(finding.openedAt)}
-                    {finding.clearedAt !== undefined ? `–${formatClockTime(finding.clearedAt)}` : ''}
-                  </span>{' '}
-                  <strong>{finding.title}</strong>
-                  <br />
-                  <span className="wk-finding-message">{finding.message}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-        {omittedText(incident) ? <p className="muted small">{omittedText(incident)}, to keep the incident short.</p> : null}
+        <p className="wk-problem-sentence">{finding.sentence}</p>
+        {row.spark && row.spark.length >= 2 ? <SparkLine points={row.spark} usual={row.usual} tone={finding.severity} big label={row.name} /> : null}
+        {also ? <p className="wk-also">{also}</p> : null}
         <div className="row">
-          <button type="button" className="wk-btn" data-kind="quiet" title="Copies this incident as plain text, for the log or a message." onClick={() => copyFor(incident.id, incidentText(incident))}>
-            {copied === incident.id ? 'Copied' : 'Copy as text'}
+          {finding.detector !== 'feed' ? (
+            <>
+              <button type="button" className="wk-btn" title="No notification from this path for an hour." onClick={() => onMute(finding.path, 60)}>
+                Mute 1 h
+              </button>
+              <button
+                type="button"
+                className="wk-btn"
+                title="No notification from this path for a day - for something you know about, such as a plugin with nothing to read while moored."
+                onClick={() => onMute(finding.path, 24 * 60)}
+              >
+                Mute 1 day
+              </button>
+            </>
+          ) : null}
+          {finding.detector !== 'feed' && finding.detector !== 'rule' ? (
+            <button
+              type="button"
+              className="wk-btn"
+              title="This path then needs a bigger change before it is reported again. Wears off over a few weeks."
+              onClick={() => onFeedback(finding.path, false)}
+            >
+              Not useful
+            </button>
+          ) : null}
+          <button type="button" className="wk-btn" data-kind="quiet" onClick={() => setDetails((current) => ({ ...current, [finding.key]: !open }))}>
+            {open ? 'Hide details' : 'Details'}
           </button>
         </div>
-      </article>
+        {open ? (
+          <p className="muted small">
+            {finding.details}
+            <br />
+            <span className="mono">{finding.path}</span>
+          </p>
+        ) : null}
+      </div>
     );
   };
 
-  const chips: Array<{ text: string; tone?: Tone; title?: string }> = [];
-  for (const chip of operatingChips(status?.operating)) chips.push({ text: chip, title: 'The operating state now: each path is judged against what it normally reads in it.' });
-  if (status?.paths) {
-    const { watched, learning, relearning } = status.paths;
-    chips.push({
-      text: `${watched} paths watched${learning + relearning > 0 ? ` · ${learning + relearning} still learning` : ''}`,
-      title: `${status.paths.ready} ready, ${learning} learning, ${relearning} re-learning after a change of operating state`
-    });
-  }
-  const gnssChip = status?.gnss ? GNSS_CHIP[status.gnss.status] : undefined;
-  if (gnssChip) chips.push(gnssChip);
-  if (status?.sourcesCompared) chips.push({ text: `${status.sourcesCompared} cross-checked between sources` });
-  if (status?.mutes && status.mutes.length > 0) chips.push({ text: `${status.mutes.length} muted`, tone: 'warn' });
-
-  // ---- tabs -----------------------------------------------------------------
-
-  const nowTab = (
-    <div className="stack">
-      {activeIncidents.length > 0 ? (
-        activeIncidents.map((incident) => renderIncident(incident, true))
-      ) : (
-        <div className="wk-empty">Nothing needs attention right now.</div>
-      )}
-
-      <section className="stack" style={{ gap: '0.5rem' }}>
-        <div className="between">
-          <h4 className="wk-section-title">Closest to their limits</h4>
-          {Array.isArray(unusual) && unusual.length > 0 ? (
-            <button type="button" className="wk-btn" data-kind="quiet" onClick={() => copyFor('unusual', unusualText(unusual))}>
-              {copied === 'unusual' ? 'Copied' : 'Copy as text'}
-            </button>
-          ) : null}
+  const renderValueRow = (row: BoardRow) => (
+    <div className="wk-vrow" data-tone={row.tone} key={row.path} title={row.path}>
+      <div>
+        <div className="wk-vname">{row.name}</div>
+        <div className="wk-vnorm">
+          {row.learning !== undefined
+            ? `learning its normal · ${Math.round(row.learning * 100)} %`
+            : row.muted
+              ? 'muted'
+              : row.usual
+                ? `normally ${row.usual.lowText} – ${row.usual.highText}${row.tone === 'near' ? ` · near its ${row.direction === 'low' ? 'low' : 'high'} limit` : ''}`
+                : row.kind === 'counter'
+                  ? 'a running count'
+                  : ''}
         </div>
-        <p className="muted small">
-          The paths furthest from their own normal just now. None of these is reported until it reaches its warning level (the full bar).
-        </p>
-        {unusual === 'loading' || unusual === null ? <p className="muted small">Ranking…</p> : null}
-        {unusual && unusual !== 'loading' && 'error' in unusual ? <p className="wk-notice" data-tone="warn">{unusual.error}</p> : null}
-        {Array.isArray(unusual) ? (
-          unusual.length === 0 ? (
-            <p className="muted">Everything is within its usual range for the current operating state.</p>
-          ) : (
-            <table className="wk-table">
-              <tbody>
-                {unusual.slice(0, 8).map((row) => {
-                  const fraction = warnFraction(row.score, status?.sensitivity);
-                  const tone: Tone = fraction >= 1 ? 'alert' : fraction >= 0.6 ? 'warn' : 'ok';
-                  return (
-                    <tr key={row.path}>
-                      <td style={{ width: '38%' }}>
-                        <strong>{pathLabel(row.path, row.title)}</strong>
-                        <div className="wk-meter" data-tone={tone} style={{ marginTop: '0.35rem' }} title={`${Math.round(fraction * 100)} % of the way to a warning`}>
-                          <span style={{ width: `${Math.max(3, fraction * 100)}%` }} />
-                        </div>
-                      </td>
-                      <td className="wk-finding-message">{row.message}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )
+      </div>
+      <div className="wk-vvalue">{row.value}</div>
+      <div>{row.spark && row.spark.length >= 2 ? <SparkLine points={row.spark} usual={row.usual} tone={row.tone} label={row.name} /> : null}</div>
+    </div>
+  );
+
+  const renderTile = (system: BoardSystem) => {
+    const open = expanded[system.id] ?? false;
+    const rows = visibleRows(system.rows, open);
+    const hidden = system.rows.length - rows.length;
+    return (
+      <section className="wk-tile" data-tone={system.tone === 'near' ? 'ok' : system.tone} key={system.id}>
+        <header className="wk-tile-head">
+          <span className="wk-dot" data-tone={system.tone === 'near' ? 'ok' : system.tone} />
+          <span className="wk-tile-name">{system.name}</span>
+          <span className="wk-tile-summary">{systemSummary(system)}</span>
+        </header>
+        <div className="wk-tile-body">
+          {rows.map((row) =>
+            row.findings.length > 0 ? (
+              <div key={row.path}>{row.findings.map((finding) => renderProblem(row, finding, system))}</div>
+            ) : (
+              renderValueRow(row)
+            )
+          )}
+        </div>
+        {hidden > 0 || open ? (
+          <button type="button" className="wk-more" onClick={() => setExpanded((current) => ({ ...current, [system.id]: !open }))}>
+            {open ? 'Show fewer' : `Show all ${system.rows.length}`}
+          </button>
         ) : null}
       </section>
+    );
+  };
 
+  const boatTab = (
+    <div className="stack">
+      {board === null ? <p className="muted">Reading the boat…</p> : null}
+      {board && 'error' in board ? <p className="wk-notice" data-tone="warn">{board.error}</p> : null}
+      {boardReady ? <div className="wk-board">{boardReady.systems.map(renderTile)}</div> : null}
       {(status?.mutes?.length ?? 0) > 0 || (status?.lessSensitive?.length ?? 0) > 0 ? (
-        <section className="stack" style={{ gap: '0.4rem' }}>
-          <h4 className="wk-section-title">Quietened by you</h4>
+        <section className="wk-card">
+          <h3>Quietened by you</h3>
           <ul className="wk-plain">
             {(status?.mutes ?? []).map((mute) => (
               <li key={`mute-${mute.path}`} className="row">
@@ -649,6 +579,43 @@ export default function WatchPanel(props: WatchPanelProps) {
     </div>
   );
 
+  // ---- history ----------------------------------------------------------------
+
+  const renderIncident = (incident: WatchIncident) => {
+    const until = incident.status === 'active' ? now : incident.resolvedAt ?? incident.updatedAt;
+    return (
+      <article className="wk-card" data-tone={incident.severity} key={incident.id}>
+        <div className="between">
+          <h3>{incident.title}</h3>
+          <span className="muted small">
+            {formatClockTime(incident.openedAt)}
+            {incident.status === 'active' ? ' · still going' : `–${formatClockTime(incident.resolvedAt)}`} · {formatSpan(until - incident.openedAt)}
+            {incident.interrupted ? ' · plugin restarted' : ''}
+          </span>
+        </div>
+        <ul className="wk-plain">
+          {incident.findings.map((finding) => (
+            <li key={`${finding.key}-${finding.openedAt}`}>
+              <span className="small muted">
+                {formatClockTime(finding.openedAt)}
+                {finding.clearedAt !== undefined ? `–${formatClockTime(finding.clearedAt)}` : ' · still going'}
+              </span>{' '}
+              <strong>{finding.headline ?? finding.title}</strong>
+              <br />
+              <span>{finding.sentence ?? finding.message}</span>
+            </li>
+          ))}
+        </ul>
+        {omittedText(incident) ? <p className="muted small">{omittedText(incident)}, to keep the incident short.</p> : null}
+        <div className="row">
+          <button type="button" className="wk-btn" data-kind="quiet" title="Copies this incident as plain text, for the log or a message." onClick={() => copyFor(incident.id, incidentText(incident))}>
+            {copied === incident.id ? 'Copied' : 'Copy as text'}
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   const dayIncidents = incidents.filter((incident) => incident.status === 'active' || (incident.resolvedAt ?? incident.updatedAt) >= now - DAY_MS);
   const chosen = incidents.find((incident) => incident.id === selectedIncident);
   const historyTab = (
@@ -656,12 +623,12 @@ export default function WatchPanel(props: WatchPanelProps) {
       <section className="wk-card">
         <div className="between">
           <h3>Incidents in the last 24 hours</h3>
-          <span className="muted small">{dayIncidents.length} · tap a bar for its details</span>
+          <span className="muted small">{dayIncidents.length} · tap a bar for what happened</span>
         </div>
         {dayIncidents.length === 0 ? <p className="muted">None.</p> : <Timeline incidents={dayIncidents} from={now - DAY_MS} to={now} selected={selectedIncident} onSelect={setSelectedIncident} />}
       </section>
 
-      {chosen ? renderIncident(chosen, false) : null}
+      {chosen ? renderIncident(chosen) : null}
 
       <section className="wk-card">
         <div className="between">
@@ -675,7 +642,7 @@ export default function WatchPanel(props: WatchPanelProps) {
         {report === 'loading' || report === null ? <p className="muted small">Writing the summary…</p> : null}
         {report && report !== 'loading' && 'error' in report ? <p className="wk-notice" data-tone="warn">{report.error}</p> : null}
         {report && report !== 'loading' && !('error' in report) ? (
-          <ul style={{ margin: 0, paddingLeft: '1.1rem', display: 'grid', gap: '0.25rem' }}>
+          <ul style={{ margin: 0, paddingLeft: '1.1rem', display: 'grid', gap: '0.3rem' }}>
             {report.lines.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -756,13 +723,15 @@ export default function WatchPanel(props: WatchPanelProps) {
     </div>
   );
 
+  // ---- learned ------------------------------------------------------------------
+
   const inventoryReady = inventory && inventory !== 'loading' && !('error' in inventory) ? inventory : null;
   const habits = status?.habits ?? [];
   const learnedTab = (
     <div className="stack">
-      <p className="muted">
-        Nothing here was configured: the watch found it in this boat’s own data. It is why some things that look unusual are not reported - and
-        a departure bigger or longer than any of these still is.
+      <p>
+        Nothing here was configured: the watch found it in this boat’s own data. It is why some things that look unusual are not reported - and a
+        departure bigger or longer than any of these still is.
       </p>
 
       <section className="wk-card">
@@ -826,8 +795,8 @@ export default function WatchPanel(props: WatchPanelProps) {
       <section className="wk-card">
         <h3>After a restart</h3>
         <p className="muted small">
-          How long each source takes to come back when the server or plugin restarts - so its reconnecting is not reported, and a source that does
-          not come back is.
+          How long each source takes to come back when the server or plugin restarts - so its reconnecting is not reported, and a source that does not
+          come back is.
         </p>
         {inventory === 'loading' || inventory === null ? <p className="muted small">Reading…</p> : null}
         {inventory && inventory !== 'loading' && 'error' in inventory ? <p className="wk-notice" data-tone="warn">{inventory.error}</p> : null}
@@ -850,98 +819,35 @@ export default function WatchPanel(props: WatchPanelProps) {
           )
         ) : null}
       </section>
-    </div>
-  );
 
-  const filter = inventoryFilter.trim().toLowerCase();
-  const pathsTab = (
-    <div className="stack">
-      {inventory === 'loading' || inventory === null ? <p className="muted">Reading the inventory…</p> : null}
-      {inventory && inventory !== 'loading' && 'error' in inventory ? <p className="wk-notice" data-tone="warn">{inventory.error}</p> : null}
       {inventoryReady ? (
-        <>
-          <section className="wk-card">
-            <h3>
-              {inventoryReady.totals.seen} paths found: {inventoryReady.totals.watched} watched
-              {inventoryReady.totals.skipped > 0 ? `, ${inventoryReady.totals.skipped} skipped by design` : ''}
-              {inventoryReady.totals.capped > 0 ? `, ${inventoryReady.totals.capped} over the path limit` : ''}
-            </h3>
-            <p className="muted small">Nothing is configured per boat: paths are picked up as they are published.</p>
-            <ul className="wk-plain">
-              {inventoryReady.capabilities.map((capability) => (
-                <li key={capability.id} className="small">
-                  <Badge tone={capability.available ? 'ok' : 'idle'}>{capability.available ? 'On' : 'Off'}</Badge> <strong>{capability.label}</strong>
-                  <span className="muted">: {capability.available ? capability.detail : `not available - ${capability.detail}`}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="wk-card">
-            <div className="between">
-              <input
-                type="search"
-                className="wk-input"
-                aria-label="Filter paths"
-                placeholder="Filter paths, e.g. battery or engine"
-                value={inventoryFilter}
-                onChange={(event: { target: { value: string } }) => setInventoryFilter(event.target.value)}
-                style={{ flex: '1 1 16rem' }}
-              />
-              <span className="muted small">
-                {inventoryReady.branches.map((branch) => `${branch.branch} ${branch.watched}`).join(' · ')}
-              </span>
-            </div>
-            <table className="wk-table">
-              <thead>
-                <tr>
-                  <th>Path</th>
-                  <th>State</th>
-                  <th>How it reports</th>
-                </tr>
-              </thead>
-              <tbody>
-                {inventoryReady.paths
-                  .filter((row) => !filter || row.path.toLowerCase().includes(filter) || (row.displayName ?? '').toLowerCase().includes(filter))
-                  .slice(0, 300)
-                  .flatMap((row) => {
-                    const role = row.role === 'relearning' ? 're-learning' : row.role === 'gnss-input' ? 'GNSS input' : row.role;
-                    const tone: Tone = row.role === 'watching' ? 'ok' : row.role === 'skipped' ? 'idle' : 'warn';
-                    const lines = [
-                      <tr key={row.path} data-clickable={row.role === 'skipped' ? 'false' : 'true'} onClick={() => (row.role === 'skipped' ? undefined : onOpenPath(row.path))}>
-                        <td>
-                          {row.displayName ? <strong>{row.displayName} </strong> : null}
-                          <span className="mono">{row.path}</span>
-                        </td>
-                        <td>
-                          <Badge tone={tone}>{role}</Badge>
-                        </td>
-                        <td className="muted small">{describeInventoryRow(row).split(' · ').slice(1).join(' · ')}</td>
-                      </tr>
-                    ];
-                    if (openPath === row.path) {
-                      lines.push(
-                        <tr key={`${row.path}-trend`}>
-                          <td colSpan={3}>
-                            <TrendChart series={trends[row.path]?.series} tone="ok" label={row.displayName ?? row.path} />
-                          </td>
-                        </tr>
-                      );
-                    }
-                    return lines;
-                  })}
-              </tbody>
-            </table>
-          </section>
-        </>
+        <section className="wk-card">
+          <h3>What it can check on this boat</h3>
+          <p className="muted small">
+            {inventoryReady.totals.seen} paths found, {inventoryReady.totals.watched} watched
+            {inventoryReady.totals.skipped > 0 ? `, ${inventoryReady.totals.skipped} skipped by design` : ''}. Nothing is configured per boat: paths are
+            picked up as they are published.
+          </p>
+          <ul className="wk-plain">
+            {inventoryReady.capabilities.map((capability) => (
+              <li key={capability.id} className="small">
+                <Badge tone={capability.available ? 'ok' : 'idle'}>{capability.available ? 'On' : 'Off'}</Badge> <strong>{capability.label}</strong>
+                <span className="muted">: {capability.available ? capability.detail : `not available - ${capability.detail}`}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
     </div>
   );
 
+  // ---- your watches ----------------------------------------------------------------
+
   const watchesTab = (
     <div className="stack">
-      <p className="muted">
-        Every path is already watched for unusual values without any of these. Add a limit of your own in plain words when you know one that matters -
-        it is read back to you before it is added.
+      <p>
+        Every path is already watched for unusual values without any of these. Add a limit of your own in plain words when you know one that matters - it
+        is read back to you before it is added.
       </p>
       <section className="wk-card">
         <div className="row">
@@ -1032,8 +938,23 @@ export default function WatchPanel(props: WatchPanelProps) {
     </div>
   );
 
+  // ---- the page ----------------------------------------------------------------------
+
+  const chips: Array<{ text: string; tone?: Tone; title?: string }> = [];
+  for (const chip of operatingChips(status?.operating)) chips.push({ text: chip, title: 'The operating state now: each path is judged against what it normally reads in it.' });
+  if (status?.paths) {
+    const { watched, learning, relearning } = status.paths;
+    chips.push({
+      text: `${watched} values watched${learning + relearning > 0 ? ` · ${learning + relearning} still learning` : ''}`,
+      title: `${status.paths.ready} ready, ${learning} learning, ${relearning} re-learning after a change of operating state`
+    });
+  }
+  const gnssChip = status?.gnss ? GNSS_CHIP[status.gnss.status] : undefined;
+  if (gnssChip) chips.push(gnssChip);
+  if (status?.mutes && status.mutes.length > 0) chips.push({ text: `${status.mutes.length} muted`, tone: 'warn' });
+
   const firing = (status?.rules ?? []).filter((rule) => rule.firing).length;
-  const counts: Partial<Record<Tab, number>> = { now: ongoing.length, watches: firing };
+  const counts: Partial<Record<Tab, number>> = { boat: ongoing.length, watches: firing };
 
   return (
     <section className="wk">
@@ -1054,6 +975,7 @@ export default function WatchPanel(props: WatchPanelProps) {
           <span className="wk-dot" data-tone={unreachable ? 'idle' : lead.tone} />
           <span className="wk-hero-text">{unreachable && !status ? 'Watch status unavailable' : lead.text}</span>
         </div>
+        {lead.sentence ? <p style={{ fontSize: '1.05rem' }}>{lead.sentence}</p> : null}
         {lead.detail ? <p className="muted">{lead.detail}</p> : null}
         {status?.enabled && chips.length > 0 ? (
           <div className="wk-chips">
@@ -1104,10 +1026,9 @@ export default function WatchPanel(props: WatchPanelProps) {
             ))}
           </nav>
           <div role="tabpanel">
-            {tab === 'now' ? nowTab : null}
+            {tab === 'boat' ? boatTab : null}
             {tab === 'history' ? historyTab : null}
             {tab === 'learned' ? learnedTab : null}
-            {tab === 'paths' ? pathsTab : null}
             {tab === 'watches' ? watchesTab : null}
           </div>
         </>

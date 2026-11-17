@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatSpan, habitLine, headline, operatingChips, ongoingFindings, pathLabel, restartLine, timelineBars, trendGeometry, warnFraction } from './panelText.js';
+import { formatSpan, habitLine, headline, operatingChips, ongoingFindings, pathLabel, restartLine, systemSummary, timelineBars, trendGeometry, visibleRows, warnFraction } from './panelText.js';
+import type { BoardRow, BoardSystem } from './panelText.js';
 import type { WatchIncident, WatchStatus } from './watchText.js';
 
 const T = Date.UTC(2026, 10, 17, 12, 0);
@@ -126,5 +127,40 @@ describe('panel text: drawing', () => {
     assert.equal(warnFraction(3, 'normal'), 0.5);
     assert.equal(warnFraction(9, 'normal'), 1);
     assert.equal(warnFraction(4, 'low'), 0.5);
+  });
+});
+
+describe('panel text: the board', () => {
+  const row = (name: string, tone: BoardRow['tone'], findings = 0): BoardRow => ({
+    path: `x.${name}`,
+    name,
+    kind: 'continuous',
+    value: '1',
+    tone,
+    findings: Array.from({ length: findings }, (_, index) => ({ key: `k${index}`, detector: 'shift', path: `x.${name}`, severity: 'warn' as const, headline: 'h', sentence: 's', details: 'd', openedAt: 0 }))
+  });
+
+  it('shows every problem in a tile, then the closest few', () => {
+    const rows = [row('a', 'warn', 1), row('b', 'near'), row('c', 'ok'), row('d', 'ok')];
+    assert.deepEqual(visibleRows(rows, false, 2).map((item) => item.name), ['a', 'b']);
+    assert.deepEqual(visibleRows(rows, true, 2).map((item) => item.name), ['a', 'b', 'c', 'd']);
+    const many = [row('a', 'warn', 1), row('b', 'warn', 1), row('c', 'warn', 1)];
+    assert.equal(visibleRows(many, false, 2).length, 3, 'a problem is never hidden');
+  });
+
+  it('sums a tile up in a few words', () => {
+    const system = (rows: BoardRow[], open: number, learning = 0): BoardSystem => ({ id: 's', name: 'S', tone: 'ok', open, learning, rows });
+    assert.equal(systemSummary(system([row('a', 'ok'), row('b', 'ok')], 0)), 'all 2 normal');
+    assert.equal(systemSummary(system([row('a', 'warn', 1), row('b', 'near'), row('c', 'learning')], 1, 1)), '1 needs attention · 1 near its limit · 1 still learning · 3 values');
+  });
+
+  it('leads with a finding\'s plain words when it has them', () => {
+    const plain: WatchIncident = {
+      ...longOne,
+      findings: [{ ...finding('electrical.batteries.house.voltage', 'House battery voltage unusually low', 'alert', T - 4 * MIN), headline: 'House battery voltage is low', sentence: '12.49 V. Normally 13.8 – 14.0 V.' }]
+    };
+    const line = headline({ enabled: true, running: true, incidents: [plain] } as WatchStatus, T);
+    assert.equal(line.text, 'House battery voltage is low');
+    assert.equal(line.sentence, '12.49 V. Normally 13.8 – 14.0 V.');
   });
 });

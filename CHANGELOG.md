@@ -7,25 +7,30 @@ this project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The panel says what is wrong now, shows it, and shows what the watch has
-learned.
+The panel shows the whole boat, says what is wrong in everyday words, and
+shows what the watch has learned.
 
-- **A panel that leads with the answer**: one line with what needs
-  attention now, by name and for how long, or *All normal*; the operating
-  state the boat is judged in as a few words (*Engines stopped*, *Moored*,
-  *Night*); then tabs for now, the last 24 hours, what it has learned, the
-  paths and your own watches, in place of one long page of buttons that
-  each opened a box at its foot.
-- **Trends drawn over their normal**: each open finding's trend loads by
-  itself and is drawn over the path's usual band, level and warning level,
-  with the band in its units (*normally 13.27 V – 13.47 V*).
+- **The boat at a glance**: a tile for each system (Electrical, Engines,
+  Navigation, Network, On board, …), green, amber or red, with every value
+  it watches - what it reads, what it normally reads in the operating state
+  the boat is in, and its last hour drawn over that - the closest to their
+  limits first. A problem opens in its tile, with what went wrong in other
+  systems at the same time. `GET /watch/board`.
+- **Findings in everyday words**: *House battery voltage is low* - *12.49 V.
+  Normally 13.79 V – 13.99 V (moored, engines stopped). Falling 1.29 V a
+  minute.* The measured statement is under Details, and is still what the
+  notifications carry. Every finding has `headline` and `sentence`.
+- **One line first**: what needs attention now and for how long, or *All
+  normal*; the operating state as a few words (*Engines stopped*,
+  *Moored*, *Night*).
 - **The last 24 hours on a timeline**, every incident kept, the report and
-  replay together; findings that cleared fold away under their incident.
+  replay together.
 - **What it has learned, visible**: the routine it no longer reports, the
-  operating states and what they move, and how each source comes back after
-  a restart - which were only in the report's text or the inventory's JSON.
-- **The paths closest to a warning** with a bar of how far they have gone,
-  in place of a ranked list whose numbers did not say how close that was.
+  operating states and what they move, how each source comes back after a
+  restart, and what it can check on this boat.
+- Names read as a navigator says them: *Port engine oil temperature*, not
+  *Prt_engine engine oil temperature*; an uptime as a time (*19 d*).
+- Larger text and stronger contrast.
 
 ### Fixed
 

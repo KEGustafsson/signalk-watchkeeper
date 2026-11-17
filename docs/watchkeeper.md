@@ -595,31 +595,37 @@ checks, and muting `feed` mutes the data-feed finding.
 ## The panel
 
 The panel (**Webapps → Signal K Watchkeeper**) leads with one line: what
-needs attention now, by name and for how long, or *All normal* and when the
-last problem cleared. Under it, the operating state the boat is judged in
-(*Engines stopped*, *Moored*, *Night*), how many paths are watched and still
-learning, and the GNSS check. Five tabs:
+needs attention now, in everyday words (*House battery voltage is low*,
+*12.49 V. Normally 13.79 V – 13.99 V (moored, engines stopped). Falling
+1.29 V a minute.*), or *All normal* and when the last problem cleared.
+Under it, the operating state the boat is judged in (*Engines stopped*,
+*Moored*, *Night*), how many values are watched and still learning, and the
+GNSS check. Four tabs:
 
-- **Now** - each incident still going, its open findings with their trend
-  over the last hour or so drawn over the path's usual band (its level
-  dashed, a warning level dotted), and **Mute 1 h** / **Not useful**; the
-  findings that have already cleared fold away under the incident. Below,
-  the paths closest to their warning level, each with a bar of how far it
-  has gone, and what you have muted or made less sensitive.
-- **Last 24 h** - the day's incidents on a timeline (tap a bar for its
-  findings), the watch report, every incident kept, and replay.
+- **Boat** - a tile for each of the boat's systems (Electrical, Engines,
+  Navigation, Network, On board, Sensors, …), green, amber or red. A
+  problem opens in its tile: its headline and sentence, its last hour drawn
+  over the path's usual band, how long it has lasted, what went wrong in
+  other systems at the same time, **Mute 1 h**, **Mute 1 day**, **Not
+  useful**, and the measured statement under **Details**. Every other value
+  shows what it reads, *normally a – b* and its last hour; the closest to
+  their limits first, the rest under **Show all**.
+- **Last 24 h** - the day's incidents on a timeline (tap a bar for what
+  happened), the watch report, every incident kept, and replay.
 - **What it has learned** - the routine it no longer reports (habits), the
-  operating states and the state changes found to move other paths, and how
-  each source comes back after a restart.
-- **Paths** - what the watch can do with this boat's data, and every path,
-  filterable, with its state; tap one for its trend.
+  operating states and the state changes found to move other paths, how
+  each source comes back after a restart, and what it can check on this
+  boat.
 - **Your watches** - rules in plain words.
 
-The trend's band comes from `GET /watch/series`, which also returns the
-path's learned level as `usual` (`mean`, `low`/`high` at two of how far its
-average usually strays, `warnLow`/`warnHigh` where a warning would start,
-and each as text in the path's units) and its last reading as `lastText`.
-`GET /watch/status` also carries the current operating state as
+`GET /watch/board` is what the Boat tab shows: each system with its paths,
+each with `value` (in its units), `usual` (its band now, as numbers and
+text), `spark` (its last hour, by the minute), `closeness` (how far toward a
+warning, 1 at the warning level), `tone`, the operating state it is judged
+in, and its open findings with `headline`, `sentence` and `details`. Every
+finding carries `headline` and `sentence` too, beside its `title` and
+measured `message`. `GET /watch/series` also returns the path's band as
+`usual`, and `GET /watch/status` the current operating state as
 `operating`.
 
 ## Your own watches (rules)
