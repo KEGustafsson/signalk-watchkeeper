@@ -550,6 +550,18 @@ describe('watch engine: incidents', () => {
     assert.deepEqual(engine.status().operating.map((item) => [item.path, item.state]), [['navigation.state', 'moored']]);
   });
 
+  it('shows each path to its own precision: whole counts as whole, a wide spread coarser, a tiny one finer', () => {
+    const { displayDecimals, formatValue } = require('../lib/watch/format.cjs');
+    assert.equal(displayDecimals('networking.edgeLink.boat.retransmissions', undefined, { spread: 4.7, allInteger: true }), 0);
+    assert.equal(displayDecimals('networking.edgeLink.boat.rtt', undefined, { spread: 9 }), 1, 'not 95.808');
+    assert.equal(displayDecimals('networking.edgeLink.boat.ratio', undefined, { spread: 0.00002 }), 4, 'not 0.000');
+    assert.equal(displayDecimals('propulsion.main.temperature', 'K', { spread: 1.6 }), 1, 'the unit\'s own');
+    assert.equal(displayDecimals('electrical.batteries.house.voltage', 'V', { spread: 0.02 }), 2);
+    assert.equal(displayDecimals('networking.edgeLink.boat.rtt', undefined, { spread: 0.0001, resolution: 0.1 }), 1, 'never finer than it reports');
+    assert.equal(displayDecimals('a.b.c', undefined, { spread: 0 }), undefined);
+    assert.equal(formatValue('networking.edgeLink.boat.rtt', 95.808, undefined, 1), '95.8');
+  });
+
   it('names paths the way an operator would, with units inferred where no metadata exists', () => {
     const { describePath, formatValue } = require('../lib/watch/format.cjs');
     assert.equal(describePath('electrical.batteries.house.voltage'), 'House battery voltage');

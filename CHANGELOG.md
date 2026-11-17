@@ -29,6 +29,21 @@ learned.
 
 ### Fixed
 
+- **A count that starts over with its plugin is a reset, not a drop**: a
+  link's retransmissions went from 2933 to 5 when the server restarted and
+  were reported as *unusually low (139.9×)*, because a reset was only taken
+  as one after five more counts, which that count may take hours to make. A
+  drop during a path's start-up after a restart, on whole numbers that have
+  risen at least ten times for each fall, is now its count starting over -
+  whatever its name - and a measurement reading lower after a restart is
+  still reported.
+- **Numbers to each path's own precision**: whole-number counts without
+  decimals (*5, −2928 from its usual 2933*), a value whose spread is wide
+  with fewer (*95.8*, not *95.808*), a tiny ratio with as many as it needs,
+  and never finer than the sensor reports; temperatures and voltages keep
+  their usual places.
+- **Mute 1 day** beside *Mute 1 h*, for something known about - a plugin
+  with nothing to read while moored.
 - A departure judged by how far its average strays now says so first, with
   its own multiple (*its average usually stays within ±0.01 s, 9.0× that
   now; 1.7× its normal variation*), so the number beside the verdict is the

@@ -153,6 +153,12 @@ standard Signal K path or a plugin's own.
     to 6 hours, confirmed by two rises, for a path never seen falling that
     has counted 30 times, as a retransmission count restarted from zero may
     not tick again for an hour. A named counter is reset the same way. A
+    drop during the path's start-up after a restart is a reset at once,
+    with no rises needed, when its values are whole numbers that have risen
+    at least ten times for each fall: the plugin that keeps the count
+    restarted with the server and counts from where it starts over (a
+    link's retransmissions from 2933 to 5), however long it takes to count
+    again. A measurement reading lower after a restart is still judged. A
     save from before resets were told from falls learns again, once, whether
     each path falls.
   A climb alone is never enough: a voltage under an unknown name and

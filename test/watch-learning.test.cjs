@@ -1477,6 +1477,46 @@ describe('review of 5d015da: what a restart teaches', () => {
   });
 });
 
+describe('watch learning: a count kept by a plugin that restarts', () => {
+  it('takes a count that starts over with its source for a reset, not a drop, however little it counts after', () => {
+    const count = 'networking.edgeLink.boat.retransmissions';
+    let engine = newEngine();
+    let value = 20;
+    // A retransmission now and then, and a burst of them: whole numbers that
+    // only ever go up.
+    let t = run(engine, T0, T0 + 3 * HOUR, SECOND, (now) => {
+      if ((now - T0) % (8 * MINUTE) === 0) value += 1;
+      if (now - T0 === 2 * HOUR) value += 2900;
+      return [[count, value]];
+    });
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    t += 10 * SECOND;
+    engine = newEngine({}, t);
+    engine.importState(saved, t);
+    // The link plugin restarts with the server: its last count is announced
+    // again, then it counts from where it starts over, and hardly moves.
+    const start = t;
+    t = run(engine, t, t + 2 * HOUR, SECOND, (now) => [[count, now - start < 5 * SECOND ? value : now - start < 40 * MINUTE ? 5 : 9]]);
+    // (The burst before it was news: a link that retransmitted 2900 times.)
+    assert.deepEqual(opened(engine, 'shift').filter((entry) => entry.path === count && entry.openedAt >= start), [], 'its count starting over is not a level that dropped');
+    const state = engine.exportState(t).paths.find((item) => item.path === count);
+    assert.equal(monitor.isCounterState(state), true, JSON.stringify({ resets: state.resets, falls: state.falls, rises: state.rises }));
+  });
+
+  it('still reports a whole-number measurement that reads lower after a restart', () => {
+    const level = 'plugins.example.quality';
+    const rand = noise(12);
+    let engine = newEngine();
+    let t = run(engine, T0, T0 + 3 * HOUR, SECOND, () => [[level, Math.round(80 + 3 * rand())]]);
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    t += 10 * SECOND;
+    engine = newEngine({}, t);
+    engine.importState(saved, t);
+    t = run(engine, t, t + HOUR, SECOND, () => [[level, Math.round(40 + 3 * rand())]]);
+    assert.deepEqual(opened(engine, 'shift').map((entry) => entry.path), [level]);
+  });
+});
+
 describe('watch learning: a path\'s own settling after restarts', () => {
   it('still reports a fault just after a restart on a path whose source\'s link spikes at every restart', () => {
     const rtt = 'networking.edgeLink.boat.rtt';

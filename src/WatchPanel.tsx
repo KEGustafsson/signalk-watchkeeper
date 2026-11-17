@@ -470,6 +470,14 @@ export default function WatchPanel(props: WatchPanelProps) {
         <button type="button" className="wk-btn" title="No notification from this path for an hour." onClick={() => onMute(finding.path, 60)}>
           Mute 1 h
         </button>
+        <button
+          type="button"
+          className="wk-btn"
+          title="No notification from this path for a day - for something you know about, such as a plugin with nothing to read while moored."
+          onClick={() => onMute(finding.path, 24 * 60)}
+        >
+          Mute 1 day
+        </button>
         {finding.detector !== 'rule' ? (
           <button
             type="button"
