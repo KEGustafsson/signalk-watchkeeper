@@ -586,6 +586,36 @@ notifications.watchkeeper.rules.<rule id>
 pattern for 1 minute to 7 days. Muting `navigation.position` mutes the GNSS
 checks, and muting `feed` mutes the data-feed finding.
 
+## The panel
+
+The panel (**Webapps → Signal K Watchkeeper**) leads with one line: what
+needs attention now, by name and for how long, or *All normal* and when the
+last problem cleared. Under it, the operating state the boat is judged in
+(*Engines stopped*, *Moored*, *Night*), how many paths are watched and still
+learning, and the GNSS check. Five tabs:
+
+- **Now** - each incident still going, its open findings with their trend
+  over the last hour or so drawn over the path's usual band (its level
+  dashed, a warning level dotted), and **Mute 1 h** / **Not useful**; the
+  findings that have already cleared fold away under the incident. Below,
+  the paths closest to their warning level, each with a bar of how far it
+  has gone, and what you have muted or made less sensitive.
+- **Last 24 h** - the day's incidents on a timeline (tap a bar for its
+  findings), the watch report, every incident kept, and replay.
+- **What it has learned** - the routine it no longer reports (habits), the
+  operating states and the state changes found to move other paths, and how
+  each source comes back after a restart.
+- **Paths** - what the watch can do with this boat's data, and every path,
+  filterable, with its state; tap one for its trend.
+- **Your watches** - rules in plain words.
+
+The trend's band comes from `GET /watch/series`, which also returns the
+path's learned level as `usual` (`mean`, `low`/`high` at two of how far its
+average usually strays, `warnLow`/`warnHigh` where a warning would start,
+and each as text in the path's units) and its last reading as `lastText`.
+`GET /watch/status` also carries the current operating state as
+`operating`.
+
 ## Your own watches (rules)
 
 A rule is stored data, checked deterministically on every tick:

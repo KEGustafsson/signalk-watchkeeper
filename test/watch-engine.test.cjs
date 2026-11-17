@@ -505,6 +505,51 @@ describe('watch engine: incidents', () => {
     assert.ok(gnss.findings.every((finding) => finding.detector.startsWith('gnss.')));
   });
 
+  it('does not fold a later, unrelated finding into an incident a long silence keeps open, and names it by what goes on', () => {
+    const engine = newEngine();
+    const rand = noise(33);
+    const fps = 'vision.system.inferenceFps';
+    const clearance = 'navigation.underKeel.clearance';
+    let t = run(engine, T0, T0 + 40 * MINUTE, SECOND * 10, () => [[fps, 12 + 0.1 * rand()], [clearance, 3 + 0.05 * rand()]]);
+    // The vision rate dips for five minutes; a minute in, the under-keel
+    // sensor starts sending "no value", and keeps on.
+    const start = t;
+    t = run(engine, t, t + 30 * MINUTE, SECOND * 10, (now) => [
+      [fps, (now - start < 5 * MINUTE ? 6 : 12) + 0.1 * rand()],
+      [clearance, now - start < MINUTE ? 3 + 0.05 * rand() : null]
+    ]);
+    let active = engine.status().incidents.filter((incident) => incident.status === 'active');
+    assert.equal(active.length, 1, JSON.stringify(active.map((incident) => incident.title)));
+    assert.deepEqual(active[0].findings.map((finding) => finding.path), [fps, clearance]);
+    assert.equal(active[0].title, 'Navigation under keel clearance has no value (+1 related)', 'named by what is still going');
+    // Two hours on, the vision rate dips again: its own incident.
+    t = run(engine, t, t + 2 * 60 * MINUTE, SECOND * 10, () => [[fps, 12 + 0.1 * rand()], [clearance, null]]);
+    const again = t;
+    t = run(engine, t, t + 10 * MINUTE, SECOND * 10, (now) => [[fps, (now - again < 5 * MINUTE ? 6 : 12) + 0.1 * rand()], [clearance, null]]);
+    active = engine.status().incidents.filter((incident) => incident.status !== 'resolved' || incident.openedAt >= again);
+    const later = engine.status().incidents.find((incident) => incident.openedAt >= again);
+    assert.ok(later, JSON.stringify(engine.status().incidents.map((incident) => incident.title)));
+    assert.deepEqual(later.findings.map((finding) => finding.path), [fps]);
+    const old = engine.status().incidents.find((incident) => incident.openedAt === active.find((item) => item.openedAt < again).openedAt);
+    assert.deepEqual(old.findings.map((finding) => finding.path), [fps, clearance]);
+  });
+
+  it('gives the panel a path\'s usual band in its units, and the operating state now', () => {
+    const engine = newEngine();
+    const rand = noise(41);
+    const voltage = 'electrical.batteries.house.voltage';
+    run(engine, T0, T0 + 40 * MINUTE, SECOND * 5, () => [[voltage, 13.4 + 0.02 * rand()], ['navigation.state', 'moored']]);
+    const series = engine.series(voltage);
+    assert.ok(series.usual, 'a learned measurement has a band');
+    assert.ok(Math.abs(series.usual.mean - 13.4) < 0.02, String(series.usual.mean));
+    assert.ok(series.usual.low < series.usual.mean && series.usual.mean < series.usual.high);
+    assert.ok(series.usual.warnLow < series.usual.low && series.usual.warnHigh > series.usual.high, 'a warning starts beyond the band');
+    assert.match(series.usual.lowText, / V$/);
+    assert.match(series.lastText, /^13\.\d\d V$/);
+    assert.equal(engine.series('navigation.state').usual, undefined, 'a state has no band');
+    assert.deepEqual(engine.status().operating.map((item) => [item.path, item.state]), [['navigation.state', 'moored']]);
+  });
+
   it('names paths the way an operator would, with units inferred where no metadata exists', () => {
     const { describePath, formatValue } = require('../lib/watch/format.cjs');
     assert.equal(describePath('electrical.batteries.house.voltage'), 'House battery voltage');

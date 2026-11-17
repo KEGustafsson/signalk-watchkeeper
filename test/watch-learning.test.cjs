@@ -1332,9 +1332,11 @@ describe('watch learning: yardsticks learned from the data', () => {
     t = run(engine, t, t + 3 * MINUTE, SECOND, () => [[level, 52.5 + 2 * rand()]]);
     const found = engine.status().activeFindings.find((entry) => entry.detector === 'shift' && entry.path === level);
     assert.ok(found, 'the step is reported');
-    const spreads = Number(/\(([\d.]+)× its normal variation/.exec(found.message)[1]);
+    const spreads = Number(/([\d.]+)× its normal variation/.exec(found.message)[1]);
     assert.ok(spreads < 6, `in its readings' spreads it is small: ${found.message}`);
-    assert.match(found.message, /its average usually stays within ±/);
+    // What it was judged by comes first, with its own multiple.
+    const strays = Number(/\(its average usually stays within ±[^,]+, ([\d.]+)× that now; /.exec(found.message)[1]);
+    assert.ok(strays >= 6, found.message);
   });
 
   it('does not report the same step on a path whose readings wander together', () => {

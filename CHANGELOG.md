@@ -5,6 +5,35 @@ All notable changes to `signalk-watchkeeper` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+The panel says what is wrong now, shows it, and shows what the watch has
+learned.
+
+- **A panel that leads with the answer**: one line with what needs
+  attention now, by name and for how long, or *All normal*; the operating
+  state the boat is judged in as a few words (*Engines stopped*, *Moored*,
+  *Night*); then tabs for now, the last 24 hours, what it has learned, the
+  paths and your own watches, in place of one long page of buttons that
+  each opened a box at its foot.
+- **Trends drawn over their normal**: each open finding's trend loads by
+  itself and is drawn over the path's usual band, level and warning level,
+  with the band in its units (*normally 13.27 V – 13.47 V*).
+- **The last 24 hours on a timeline**, every incident kept, the report and
+  replay together; findings that cleared fold away under their incident.
+- **What it has learned, visible**: the routine it no longer reports, the
+  operating states and what they move, and how each source comes back after
+  a restart - which were only in the report's text or the inventory's JSON.
+- **The paths closest to a warning** with a bar of how far they have gone,
+  in place of a ranked list whose numbers did not say how close that was.
+
+### Fixed
+
+- A departure judged by how far its average strays now says so first, with
+  its own multiple (*its average usually stays within ±0.01 s, 9.0× that
+  now; 1.7× its normal variation*), so the number beside the verdict is the
+  one that decided it.
+
 ## [0.3.0]
 
 What the watch tunes to a boat is now learned from that boat's own data,

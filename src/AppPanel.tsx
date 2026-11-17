@@ -20,13 +20,8 @@ export default function AppPanel(props: AppPanelProps) {
 
   return (
     <section style={{ padding: '1rem', fontFamily: 'system-ui, sans-serif' }}>
-      <h2 style={{ marginTop: 0 }}>Signal K Watchkeeper</h2>
-      <p>
-        A background watch of every Signal K path: it learns how each one normally behaves and raises a Signal K
-        notification when one departs from it.
-      </p>
       {needsLogin ? (
-        <p style={{ color: '#b45309' }}>
+        <p style={{ color: '#b45309', marginTop: 0 }}>
           Log in with write access to mute paths, give feedback, change watch rules or replay history.{' '}
           {typeof props.login === 'function' ? (
             <button type="button" onClick={() => props.login && props.login()}>
@@ -35,7 +30,7 @@ export default function AppPanel(props: AppPanelProps) {
           ) : null}
         </p>
       ) : readOnly ? (
-        <p style={{ color: '#b45309' }}>This login has read-only access: muting, feedback, rules and replay need write access.</p>
+        <p style={{ color: '#b45309', marginTop: 0 }}>This login has read-only access: muting, feedback, rules and replay need write access.</p>
       ) : null}
       <WatchPanel fetchImpl={props.watchFetch} endpoint={endpoint} />
     </section>
