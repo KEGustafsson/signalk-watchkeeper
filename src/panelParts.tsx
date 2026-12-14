@@ -106,7 +106,7 @@ export function Timeline(props: {
             aria-label={`${formatClockTime(bar.openedAt)} ${bar.incident.title}`}
             aria-pressed={chosen}
             onClick={() => props.onSelect(bar.incident.id)}
-            onKeyDown={(event) => {
+            onKeyDown={(event: { key: string; preventDefault(): void }) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 props.onSelect(bar.incident.id);

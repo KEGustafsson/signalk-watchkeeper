@@ -789,7 +789,7 @@ export default function WatchPanel(props: WatchPanelProps) {
                       type="button"
                       className="wk-plain-btn"
                       aria-expanded={incident.id === selectedIncident}
-                      onClick={(event) => {
+                      onClick={(event: { stopPropagation(): void }) => {
                         // The row's own click does the same; once is enough.
                         event.stopPropagation();
                         setSelectedIncident(incident.id === selectedIncident ? null : incident.id);

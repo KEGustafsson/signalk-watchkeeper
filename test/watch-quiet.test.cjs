@@ -299,14 +299,22 @@ describe('watch: a state its plugin now sends with its code', () => {
   });
 
   it('takes its parts back even when the table of watched paths is full', () => {
-    const engine = newEngine({ watchMaxPaths: 2 });
+    // Ten is the smallest table there is; eight other readings and the two
+    // parts fill it.
+    const engine = newEngine({ watchMaxPaths: 10 });
+    const others = Array.from({ length: 8 }, (_, index) => [`electrical.batteries.bank${index}.voltage`, 12.5 + index / 10, 'vedirect.0']);
     let t = run(engine, T0, T0 + HOUR, 9 * SECOND, () => [
+      ...others,
       [`${state}.code`, 5, charger],
       [`${state}.message`, 'FLOAT', charger]
     ]);
-    t = run(engine, t, t + 10 * MINUTE, 9 * SECOND, () => [[state, { code: 5, message: 'FLOAT' }, charger]]);
-    assert.deepEqual(engine.exportState(t).paths.map((item) => item.path), [state]);
-    assert.deepEqual(opened(engine, () => true), []);
+    assert.equal(engine.exportState(t).paths.length, 10, 'the table is full');
+    t = run(engine, t, t + 10 * MINUTE, 9 * SECOND, () => [...others, [state, { code: 5, message: 'FLOAT' }, charger]]);
+    const watched = engine.exportState(t).paths.map((item) => item.path);
+    assert.ok(watched.includes(state), 'the whole state took the parts\' place');
+    assert.ok(!watched.some((path) => path.startsWith(`${state}.`)));
+    assert.equal(watched.length, 9);
+    assert.deepEqual(opened(engine, (item) => item.path.startsWith(state)), []);
   });
 
   it('still gives a rule on its code the code', () => {
