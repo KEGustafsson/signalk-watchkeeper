@@ -111,6 +111,8 @@ export const PANEL_CSS = `
 .wk-table th { text-align: left; font-weight: 600; color: var(--wk-muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--wk-line); }
 .wk-table td { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--wk-line); vertical-align: top; }
 .wk-table tr[data-clickable='true'] { cursor: pointer; }
+.wk-plain-btn { font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--wk-faint); text-underline-offset: 2px; }
+.wk-plain-btn:focus-visible, .wk-timeline rect[role='button']:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
 .wk-table tr[data-clickable='true']:hover td { background: var(--wk-sunken); }
 
 .wk-input { font: inherit; padding: 0.4rem 0.6rem; border-radius: 6px; border: 1px solid #cbd5e1; min-width: 0; background: var(--wk-surface); color: var(--wk-ink); }

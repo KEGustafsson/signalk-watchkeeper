@@ -68,6 +68,16 @@ shows what the watch has learned.
 - Names read as a navigator says them: *Port engine oil temperature*, not
   *Prt_engine engine oil temperature*; an uptime as a time (*19 d*).
 - Larger text and stronger contrast.
+- **Known conditions** - quiet or without a value for a day - are listed on
+  their own, not under *Getting close*, and the headline no longer says *All
+  normal* while they stand.
+- The headline and the Boat count stay current on every tab.
+- Incidents and timeline bars open from the keyboard; a recurring incident's
+  bars each show their own start.
+- A device finding has no *Not useful* (the device check does not use it).
+- A trend line is the last hour by the clock: a path quiet for hours has none.
+- A rule on a coded state's part (`….state.code == 2`) still gets it, now
+  that the state is read whole.
 - The board takes the place of the incident list described under 0.3.0: an
   incident opens from its tile or the timeline, and **Copy as text** still
   gives *Needs attention now* and *Earlier – all back to normal*.

@@ -227,9 +227,10 @@ export default function WatchPanel(props: WatchPanelProps) {
 
   const enabled = Boolean(status?.enabled);
 
-  // The board, while it is shown: read at once and every fifteen seconds.
+  // The board: read at once and every fifteen seconds, on every tab - the
+  // headline and the Boat count are taken from it.
   React.useEffect(() => {
-    if (!enabled || tab !== 'boat' || typeof fetchImpl !== 'function') return;
+    if (!enabled || typeof fetchImpl !== 'function') return;
     let active = true;
     const gate = createLatestGate();
     const load = () => {
@@ -249,7 +250,7 @@ export default function WatchPanel(props: WatchPanelProps) {
       active = false;
       clearInterval(timer);
     };
-  }, [enabled, tab, getJson, fetchImpl, refresh]);
+  }, [enabled, getJson, fetchImpl, refresh]);
 
   const loadReport = React.useCallback(async () => {
     setReport((current) => (current && current !== 'loading' && !('error' in current) ? current : 'loading'));
@@ -458,7 +459,7 @@ export default function WatchPanel(props: WatchPanelProps) {
               </button>
             </>
           ) : null}
-          {finding.detector !== 'feed' && finding.detector !== 'rule' ? (
+          {finding.detector !== 'feed' && finding.detector !== 'rule' && finding.detector !== 'device' ? (
             <button
               type="button"
               className="wk-btn"
@@ -483,17 +484,27 @@ export default function WatchPanel(props: WatchPanelProps) {
     );
   };
 
+  // Near a limit, not reported yet - and apart from it, what has stood for
+  // a day and is known (amber too, but not "getting close").
+  const isNear = (row: BoardRow) => row.tone === 'near' && row.standingSince === undefined;
+  const standingText = (row: BoardRow) =>
+    row.standingSince === undefined
+      ? ''
+      : `${row.standingNoValue ? 'no value' : 'nothing heard'} for ${formatSpan(now - row.standingSince)} · known, reported again once it reads`;
+
   const renderValueRow = (row: BoardRow) => (
     <div className="wk-vrow" data-tone={row.tone} key={row.path} title={row.path}>
       <div>
         <div className="wk-vname">{row.name}</div>
         <div className="wk-vnorm">
-          {row.learning !== undefined
+          {row.standingSince !== undefined
+            ? standingText(row)
+            : row.learning !== undefined
             ? `learning its normal · ${Math.round(row.learning * 100)} %`
             : row.muted
               ? 'muted'
               : row.usual
-                ? `normally ${row.usual.lowText} – ${row.usual.highText}${row.tone === 'near' ? ` · near its ${row.direction === 'low' ? 'low' : 'high'} limit` : ''}`
+                ? `normally ${row.usual.lowText} – ${row.usual.highText}${isNear(row) ? ` · near its ${row.direction === 'low' ? 'low' : 'high'} limit` : ''}`
                 : row.kind === 'counter'
                   ? 'a running count'
                   : ''}
@@ -524,8 +535,9 @@ export default function WatchPanel(props: WatchPanelProps) {
     if (!group.systems.includes(system.name)) group.systems.push(system.name);
     group.items.push({ row, finding });
   }
+  const known = systems.flatMap((system) => system.rows.filter((row) => row.standingSince !== undefined).map((row) => ({ system, row })));
   const close = systems
-    .flatMap((system) => system.rows.filter((row) => row.tone === 'near').map((row) => ({ system, row })))
+    .flatMap((system) => system.rows.filter(isNear).map((row) => ({ system, row })))
     .sort((a, b) => (b.row.closeness ?? 0) - (a.row.closeness ?? 0))
     .slice(0, 5);
   const shownSystem = systems.find((system) => expanded[system.id]);
@@ -535,7 +547,13 @@ export default function WatchPanel(props: WatchPanelProps) {
   const lead: { tone: Tone; text: string; detail: string } =
     boardReady && status?.enabled
       ? problems.length === 0
-        ? { tone: 'ok', text: 'All normal', detail: statusLead.tone === 'ok' ? statusLead.detail : '' }
+        ? known.length > 0
+          ? {
+              tone: 'warn',
+              text: 'Nothing new needs attention',
+              detail: `${known.length} known condition${known.length === 1 ? '' : 's'} – quiet or without a value for a day or more`
+            }
+          : { tone: 'ok', text: 'All normal', detail: statusLead.tone === 'ok' ? statusLead.detail : '' }
         : {
             tone: problems.some((item) => item.finding.severity === 'alert') ? 'alert' : 'warn',
             text: problems[0].finding.headline,
@@ -545,8 +563,10 @@ export default function WatchPanel(props: WatchPanelProps) {
 
   const chipText = (system: BoardSystem): string => {
     if (system.open > 0) return `${system.open} need${system.open === 1 ? 's' : ''} attention`;
-    const near = system.rows.filter((row) => row.tone === 'near').length;
+    const near = system.rows.filter(isNear).length;
     if (near > 0) return `${near} near ${near === 1 ? 'its' : 'their'} limit`;
+    const standing = system.rows.filter((row) => row.standingSince !== undefined).length;
+    if (standing > 0) return `${standing} known condition${standing === 1 ? '' : 's'}`;
     return `${system.rows.length} normal`;
   };
 
@@ -559,7 +579,11 @@ export default function WatchPanel(props: WatchPanelProps) {
           <section className="wk-stack" style={{ gap: '0.6rem' }}>
             <h3 className="wk-heading">Needs attention</h3>
             {problems.length === 0 ? (
-              <div className="wk-allgood">Nothing needs attention. Every value is within what is normal for this boat in its current state.</div>
+              <div className="wk-allgood">
+                {known.length > 0
+                  ? 'Nothing new needs attention. What has stood for a day or more is listed under Known conditions.'
+                  : 'Nothing needs attention. Every value is within what is normal for this boat in its current state.'}
+              </div>
             ) : (
               <div className="wk-problems">
                 {groups.map((group) => (
@@ -574,6 +598,18 @@ export default function WatchPanel(props: WatchPanelProps) {
               </div>
             )}
           </section>
+
+          {known.length > 0 ? (
+            <section className="wk-stack" style={{ gap: '0.5rem' }}>
+              <h3 className="wk-heading">Known conditions</h3>
+              <p className="wk-muted wk-small">Quiet or without a value for a day or more: reported once, not again until they read.</p>
+              <div className="wk-tile">
+                {known.map(({ system, row }) => (
+                  <div key={row.path}>{renderValueRow({ ...row, name: `${row.name} · ${system.name}` })}</div>
+                ))}
+              </div>
+            </section>
+          ) : null}
 
           {close.length > 0 ? (
             <section className="wk-stack" style={{ gap: '0.5rem' }}>
@@ -748,7 +784,19 @@ export default function WatchPanel(props: WatchPanelProps) {
                     {incident.status === 'active' ? <Badge tone={liveTone(incident) === 'idle' ? 'warn' : liveTone(incident)}>going on</Badge> : formatSpan((incident.resolvedAt ?? incident.updatedAt) - incident.openedAt)}
                   </td>
                   <td>
-                    <Badge tone={incident.severity}>{SEVERITY_WORD[incident.severity] ?? incident.severity}</Badge> {incident.title}
+                    <Badge tone={incident.severity}>{SEVERITY_WORD[incident.severity] ?? incident.severity}</Badge>{' '}
+                    <button
+                      type="button"
+                      className="wk-plain-btn"
+                      aria-expanded={incident.id === selectedIncident}
+                      onClick={(event) => {
+                        // The row's own click does the same; once is enough.
+                        event.stopPropagation();
+                        setSelectedIncident(incident.id === selectedIncident ? null : incident.id);
+                      }}
+                    >
+                      {incident.title}
+                    </button>
                     {incident.interrupted ? <span className="wk-muted wk-small"> · plugin restarted</span> : null}
                   </td>
                 </tr>

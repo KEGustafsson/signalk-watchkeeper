@@ -129,6 +129,17 @@ describe('finding text: numbers rounded to what matters', () => {
 });
 
 describe('finding text: states and silences', () => {
+  it('counts "no value" from when it began, not from the silence before it', () => {
+    const { plainFinding } = require('../lib/watch/plain.cjs');
+    const said = plainFinding('dropout', { path: 'environment.depth.belowKeel' }, {
+      silentFor: 3 * HOUR,
+      unavailableSince: 0,
+      unavailableFor: 10 * 60 * 1000,
+      intervalMean: 10000
+    });
+    assert.match(said.sentence, /sent “no value” for 10 min/);
+  });
+
   it('says what a new state replaced, and that a sensor sends no data', () => {
     assert.equal(say('state').title, 'Under-keel state now reads "unknown"');
     assert.equal(say('state').message, 'Before only "alarm" or "off"');

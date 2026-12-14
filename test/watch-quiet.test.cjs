@@ -297,6 +297,41 @@ describe('watch: a state its plugin now sends with its code', () => {
       [[`${state}.code`, state], [`${state}.message`, state]]
     );
   });
+
+  it('takes its parts back even when the table of watched paths is full', () => {
+    const engine = newEngine({ watchMaxPaths: 2 });
+    let t = run(engine, T0, T0 + HOUR, 9 * SECOND, () => [
+      [`${state}.code`, 5, charger],
+      [`${state}.message`, 'FLOAT', charger]
+    ]);
+    t = run(engine, t, t + 10 * MINUTE, 9 * SECOND, () => [[state, { code: 5, message: 'FLOAT' }, charger]]);
+    assert.deepEqual(engine.exportState(t).paths.map((item) => item.path), [state]);
+    assert.deepEqual(opened(engine, () => true), []);
+  });
+
+  it('still gives a rule on its code the code', () => {
+    const engine = newEngine();
+    engine.setRules([{ id: 'r-fault', path: `${state}.code`, op: 'equals', value: 2, forSeconds: 0, severity: 'warn', source: 'manual' }]);
+    let t = run(engine, T0, T0 + 10 * MINUTE, 9 * SECOND, () => [[state, { code: 5, message: 'FLOAT' }, charger]]);
+    assert.deepEqual(opened(engine, (item) => item.detector === 'rule'), []);
+    t = run(engine, t, t + MINUTE, 9 * SECOND, () => [[state, { code: 2, message: 'FAULT' }, charger]]);
+    assert.equal(opened(engine, (item) => item.detector === 'rule').length, 1);
+  });
+});
+
+describe('watch: the board', () => {
+  it('draws the last hour by the clock, and no line for a path quiet longer', () => {
+    const engine = newEngine();
+    const rand = uniform(31);
+    const path = 'electrical.batteries.house.voltage';
+    const other = ['environment.inside.temperature', 293, 'cabin'];
+    let t = run(engine, T0, T0 + 2 * HOUR, 10 * SECOND, () => [[path, 13 + 0.1 * rand(), 'vedirect.0'], other]);
+    const row = () => engine.board(t).systems.flatMap((system) => system.rows).find((item) => item.path === path);
+    assert.ok(row().spark.length >= 2);
+    assert.ok(row().spark.every(([at]) => at >= t - HOUR));
+    t = run(engine, t, t + 3 * HOUR, 10 * SECOND, () => [other]);
+    assert.ok(!(row().spark && row().spark.length > 0), 'nothing in the last hour: no line');
+  });
 });
 
 describe('watch: a condition that has stood for a day', () => {

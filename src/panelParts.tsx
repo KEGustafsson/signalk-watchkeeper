@@ -75,7 +75,7 @@ export function Timeline(props: {
   for (let tick = firstTick; tick <= to; tick += 3 * 3600000) ticks.push(tick);
   const x = (time: number) => ((time - from) / Math.max(1, to - from)) * width;
   return (
-    <svg className="wk-timeline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${bars.length} incidents in the last ${formatSpan(to - from)}`}>
+    <svg className="wk-timeline" viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`${bars.length} incidents in the last ${formatSpan(to - from)}`}>
       <rect x="0" y="0" width={width} height={top + lanes * laneHeight} fill="#f8fafc" rx="6" />
       {ticks.map((tick) => (
         <g key={tick}>
@@ -90,7 +90,7 @@ export function Timeline(props: {
         const chosen = props.selected === bar.incident.id;
         return (
           <rect
-            key={bar.incident.id}
+            key={`${bar.incident.id}-${bar.openedAt}`}
             data-bar="true"
             x={bar.x0 * width}
             y={top + bar.lane * laneHeight + 2}
@@ -101,9 +101,19 @@ export function Timeline(props: {
             fillOpacity={bar.incident.status === 'active' ? 0.95 : chosen ? 0.85 : 0.5}
             stroke={chosen ? '#0f172a' : 'none'}
             strokeWidth="1.5"
+            role="button"
+            tabIndex={0}
+            aria-label={`${formatClockTime(bar.openedAt)} ${bar.incident.title}`}
+            aria-pressed={chosen}
             onClick={() => props.onSelect(bar.incident.id)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                props.onSelect(bar.incident.id);
+              }
+            }}
           >
-            <title>{`${formatClockTime(bar.incident.openedAt)} ${bar.incident.title}`}</title>
+            <title>{`${formatClockTime(bar.openedAt)} ${bar.incident.title}`}</title>
           </rect>
         );
       })}

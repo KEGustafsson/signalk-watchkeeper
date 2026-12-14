@@ -595,6 +595,7 @@ describe('watch engine: incidents', () => {
     const { describePath, formatValue } = require('../lib/watch/format.cjs');
     assert.equal(describePath('electrical.batteries.house.voltage'), 'House battery voltage');
     assert.equal(describePath('propulsion.port.oilPressure'), 'Port engine oil pressure');
+    assert.equal(describePath('propulsion.constructor.oilPressure'), 'Constructor engine oil pressure', 'an engine named like an Object property is its own name');
     assert.equal(describePath('tanks.freshWater.0.currentLevel'), 'Fresh water tank current level');
     assert.equal(describePath('environment.inside.engineRoom.temperature'), 'Engine room temperature');
     assert.equal(describePath('anything.at.all', 'Coolant'), 'Coolant');

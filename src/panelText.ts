@@ -177,6 +177,8 @@ export function restartLine(row: WatchRestartRow): string {
 
 export interface TimelineBar {
   readonly incident: WatchIncident;
+  /** When this time of it started: an incident that keeps coming back has a bar for each. */
+  readonly openedAt: number;
   /** Start and end across the window, 0..1. */
   readonly x0: number;
   readonly x1: number;
@@ -212,7 +214,7 @@ export function timelineBars(incidents: readonly WatchIncident[] | undefined, fr
     } else {
       ends[lane] = x1;
     }
-    bars.push({ incident, x0, x1: Math.min(1, x1), lane });
+    bars.push({ incident, openedAt, x0, x1: Math.min(1, x1), lane });
   }
   return { bars, lanes: Math.max(1, ends.length) };
 }
@@ -309,6 +311,10 @@ export interface BoardRow {
   readonly learning?: number;
   readonly regime?: string;
   readonly muted?: boolean;
+  /** Quiet, or without a value, for a day past its limit: known, no longer reported, not fine either. */
+  readonly standingSince?: number;
+  /** What stands is "no value", not silence. */
+  readonly standingNoValue?: boolean;
 }
 
 export interface BoardSystem {

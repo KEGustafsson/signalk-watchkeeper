@@ -125,6 +125,7 @@ describe('panel text: drawing', () => {
       occurrences: [[T - 30 * HOUR, T - 29 * HOUR], [T - 12 * HOUR, T - 11 * HOUR]] as const
     };
     const { bars, lanes } = timelineBars([back], T - 24 * HOUR, T);
+    assert.equal(new Set(bars.map((bar) => bar.openedAt)).size, bars.length, 'each bar has its own start');
     assert.equal(lanes, 1);
     assert.equal(bars.length, 2, 'the time before the window is not drawn');
     assert.ok(bars.every((bar) => bar.incident.id === 'inc-r'));
