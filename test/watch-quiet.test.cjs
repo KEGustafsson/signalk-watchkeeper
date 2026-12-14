@@ -1,0 +1,311 @@
+'use strict';
+
+/**
+ * The quiet that is not news: a path that only speaks when its value
+ * changes, a silence a path keeps making and coming back from, one device
+ * going quiet with all its readings, a path renamed by its plugin, a sensor
+ * that has had no value for days, and an incident that keeps coming back.
+ * Each of these was seen on a boat (December 2026), where the server's
+ * `providers.<id>.deltaRate` - written only when it changes - was reported
+ * "stopped updating" a hundred times a day and pushed every other incident
+ * out of the history.
+ */
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { createWatchEngine, normalizeWatchConfig } = require('../lib/watch/engine.cjs');
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const T0 = Date.parse('2026-06-01T08:00:00Z');
+
+/** Deterministic uniform numbers in [0, 1). */
+function uniform(seed = 1) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function newEngine(overrides = {}) {
+  return createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20, ...overrides }), { now: T0 });
+}
+
+/**
+ * Drive the engine: `sample(t)` gives `[path, value, source]` tuples at each
+ * step, and the engine ticks every five seconds, as the plugin does.
+ */
+function run(engine, from, to, stepMs, sample, onTick) {
+  let nextTick = from;
+  for (let t = from; t < to; t += stepMs) {
+    for (const [path, value, source] of sample(t)) engine.ingest(path, value, t, source);
+    if (t >= nextTick) {
+      engine.tick(t);
+      if (onTick) onTick(t);
+      nextTick = t + 5 * SECOND;
+    }
+  }
+  engine.tick(to);
+  if (onTick) onTick(to);
+  return to;
+}
+
+/**
+ * A Signal K server's connection rates, as `deltastats.js` writes them: the
+ * deltas counted over five seconds, divided by five, written only when the
+ * figure changed. A steady receiver's rate sits on one figure for minutes.
+ */
+function serverRates(providers, seed = 3) {
+  const rand = uniform(seed);
+  const sent = new Map();
+  return (t, alive = () => true) => {
+    if (t % (5 * SECOND) !== 0) return [];
+    const out = [];
+    for (const [id, count] of Object.entries(providers)) {
+      const rate = alive(id, t) ? count(rand) / 5 : 0;
+      if (sent.get(id) === rate) continue;
+      sent.set(id, rate);
+      out.push([`providers.${id}.deltaRate`, rate, 'signalk-server']);
+    }
+    return out;
+  };
+}
+
+// A GNSS that delivers 23 deltas in most five-second windows, now and then
+// one more or one fewer: its rate is written every few windows, and
+// sometimes not for many minutes.
+const steadyGnss = (rand) => {
+  const r = rand();
+  return r < 0.92 ? 23 : r < 0.96 ? 22 : 24;
+};
+// AIS comes in bursts: its rate changes almost every window.
+const burstyAis = (rand) => Math.floor(rand() * 12);
+
+function opened(engine, predicate) {
+  return engine.status().activeFindings.filter(predicate);
+}
+
+describe('watch: a path that only reports when it changes', () => {
+  it('does not call the server\'s steady connection rate "stopped updating"', () => {
+    const engine = newEngine();
+    const rates = serverRates({ 'Arabella GNSS': steadyGnss, 'Arabella AIS': burstyAis });
+    const dropouts = [];
+    run(engine, T0, T0 + 12 * HOUR, SECOND, (t) => rates(t), () => {
+      for (const finding of opened(engine, (item) => item.detector === 'dropout')) {
+        if (!dropouts.includes(finding.path)) dropouts.push(finding.path);
+      }
+    });
+    assert.deepEqual(dropouts, []);
+    const state = engine.inventory().paths.find((row) => row.path === 'providers.Arabella GNSS.deltaRate');
+    assert.ok(state, 'the GNSS rate is watched');
+  });
+
+  it('still reports a sensor that sends every second and stops, however coarse its readings', () => {
+    const engine = newEngine();
+    const rand = uniform(11);
+    // 0.1 V steps around 12.6 V: many readings repeat the one before.
+    const volts = () => Math.round((12.6 + 0.15 * (rand() - 0.5)) * 10) / 10;
+    let t = run(engine, T0, T0 + 2 * HOUR, SECOND, () => [
+      ['electrical.batteries.house.voltage', volts(), 'venus.1'],
+      ['electrical.batteries.house.current', Math.round(rand() * 40) / 10, 'venus.1'],
+      ['environment.inside.temperature', 293 + rand(), 'ruuvi.1']
+    ]);
+    t = run(engine, t, t + 10 * MINUTE, SECOND, () => [
+      ['electrical.batteries.house.current', Math.round(rand() * 40) / 10, 'venus.1'],
+      ['environment.inside.temperature', 293 + rand(), 'ruuvi.1']
+    ]);
+    assert.deepEqual(
+      opened(engine, (item) => item.detector === 'dropout').map((item) => item.path),
+      ['electrical.batteries.house.voltage']
+    );
+  });
+});
+
+describe('watch: an on-change path whose whole source goes quiet', () => {
+  it('is still reported, after an hour, when nothing else of its source is heard', () => {
+    const engine = newEngine();
+    const rates = serverRates({ 'Arabella GNSS': steadyGnss, 'Arabella AIS': burstyAis });
+    let t = run(engine, T0, T0 + 6 * HOUR, SECOND, (now) => rates(now));
+    const state = engine.exportState(t).paths.find((item) => item.path === 'providers.Arabella GNSS.deltaRate');
+    assert.ok(state.repeatsExpected >= 15 && state.repeats <= 0.1 * state.repeatsExpected, 'taken as reporting on change');
+    // The server stops writing rates at all: no witness. Not news at once,
+    // as a steady rate may hold while every other is steady too...
+    const opens = [];
+    const quietFrom = engine.exportState(t).paths.find((item) => item.path === 'providers.Arabella GNSS.deltaRate').lastAt;
+    t = run(engine, t, t + 2 * HOUR, SECOND, () => [], (now) => {
+      if (opened(engine, (item) => item.path === 'providers.Arabella GNSS.deltaRate').length > 0 && opens.length === 0) opens.push(now - quietFrom);
+    });
+    // ...but after an hour of it, it is.
+    assert.equal(opens.length, 1);
+    assert.ok(opens[0] >= HOUR && opens[0] <= 2 * HOUR, `reported after ${opens[0] / MINUTE} min`);
+  });
+});
+
+describe('watch: a silence a path keeps making and coming back from', () => {
+  it('is reported the first times, then taken as routine, and a much longer one is news again', () => {
+    const engine = newEngine();
+    const rand = uniform(5);
+    const path = 'environment.inside.fridge.temperature';
+    // A Bluetooth sensor every 10 s, out of range for three minutes every
+    // hour, while its source's other reading (the battery) keeps coming in.
+    const gap = (t) => (t - T0) % HOUR >= 30 * MINUTE && (t - T0) % HOUR < 33 * MINUTE;
+    const sample = (long) => (t) => {
+      if (t % (10 * SECOND) !== 0) return [];
+      const out = [['electrical.batteries.fridge.voltage', 3 + 0.01 * rand(), 'fridge']];
+      if (!gap(t) && !long(t)) out.push([path, 278 + 0.3 * rand(), 'fridge']);
+      return out;
+    };
+    const opensAt = [];
+    let open = false;
+    const watch = (now) => {
+      const isOpen = opened(engine, (item) => item.path === path && item.detector === 'dropout').length > 0;
+      if (isOpen && !open) opensAt.push(now);
+      open = isOpen;
+    };
+    let t = run(engine, T0, T0 + 12 * HOUR, SECOND, sample(() => false), watch);
+    // Reported at first: three spells in an hour or so are no habit yet...
+    assert.ok(opensAt.length >= 3, `${opensAt.length} reported`);
+    // ...and not in the last hours, once they were.
+    const lately = opensAt.filter((at) => at > T0 + 9 * HOUR);
+    assert.deepEqual(lately, []);
+    const habit = engine.status().habits.find((item) => item.path === path && item.key === 'dropout');
+    assert.ok(habit, 'a habit of going quiet');
+    // A silence of an hour is news, however routine three minutes are.
+    const from = t;
+    t = run(engine, t, t + HOUR, SECOND, sample((now) => now >= from), watch);
+    assert.ok(opensAt.some((at) => at > from), 'the long silence is reported');
+    const finding = opened(engine, (item) => item.path === path)[0];
+    assert.match(finding.message, /gone quiet \d+ times/);
+  });
+});
+
+describe('watch: a device going quiet', () => {
+  it('is one finding and one notification, not one per reading', () => {
+    const engine = newEngine();
+    const rand = uniform(9);
+    const hh = Array.from({ length: 8 }, (_, index) => `sensors.headingHold.p${index}`);
+    // The rest of the boat reports on: not a silent feed.
+    const rest = Array.from({ length: 12 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (alive) => (t) => [
+      ...(alive(t) ? hh.map((path) => [path, 10 + rand(), 'sensesp-heading-hold.XX']) : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(() => true));
+    t = run(engine, t, t + 3 * MINUTE, SECOND, sample(() => false));
+    assert.deepEqual(
+      engine.status().activeFindings.map((item) => `${item.detector}:${item.path}`),
+      ['device:device.sensesp-heading-hold.XX']
+    );
+    const states = [...engine.notificationStates().keys()];
+    assert.deepEqual(states, ['device.sensesp-heading-hold_XX']);
+    const finding = engine.status().activeFindings[0];
+    assert.match(finding.title, /sensesp-heading-hold\.XX went quiet/);
+    assert.match(finding.message, /8 of its readings stopped together: .*and 2 more/);
+    // The incident is named by it, and the board shows it with its system.
+    assert.equal(engine.status().incidents[0].title, finding.title);
+    const sensors = engine.board().systems.find((system) => system.id === 'sensors');
+    assert.ok(sensors.rows.some((row) => row.findings.some((item) => item.detector === 'device')));
+    // It comes back: cleared.
+    run(engine, t, t + 30 * SECOND, SECOND, sample(() => true));
+    assert.deepEqual(engine.status().activeFindings, []);
+  });
+
+  it('reports the readings that stop while the device still talks as their own', () => {
+    const engine = newEngine();
+    const rand = uniform(10);
+    const paths = Array.from({ length: 6 }, (_, index) => `sensors.headingHold.p${index}`);
+    const sample = (count) => () => paths.slice(0, count).map((path) => [path, 10 + rand(), 'sensesp-heading-hold.XX']);
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(6));
+    run(engine, t, t + 3 * MINUTE, SECOND, sample(2));
+    assert.deepEqual(
+      engine.status().activeFindings.map((item) => item.detector).sort(),
+      ['dropout', 'dropout', 'dropout', 'dropout']
+    );
+  });
+});
+
+describe('watch: a path its plugin renamed', () => {
+  it('stops watching the old name, and says where it went', () => {
+    const engine = newEngine();
+    const rand = uniform(12);
+    const before = 'sensors.Arabella_main_charge-C6-06-F4-36-0A-7C.RSSI';
+    const after = 'sensors.Arabella_main_charge_C6_06_F4_36_0A_7C.RSSI';
+    const other = ['electrical.batteries.house.voltage', 12.8, 'vedirect.0'];
+    let t = run(engine, T0, T0 + HOUR, 10 * SECOND, () => [[before, -70 - Math.round(5 * rand()), 'Arabella main charge'], other]);
+    // The plugin is being updated: the sensor is quiet for a while, and
+    // reported...
+    t = run(engine, t, t + 5 * MINUTE, 10 * SECOND, () => [other]);
+    assert.equal(opened(engine, (item) => item.path === before).length, 1);
+    // ...then back under its new name.
+    let farewell;
+    t = run(engine, t, t + 10 * MINUTE, 10 * SECOND, () => [[after, -70 - Math.round(5 * rand()), 'Arabella main charge'], other], () => {
+      farewell = farewell || engine.farewellFor(before);
+    });
+    assert.deepEqual(opened(engine, (item) => item.path === before), []);
+    assert.ok(!engine.exportState(t).paths.some((item) => item.path === before), 'the old name is no longer watched');
+    assert.deepEqual(engine.inventory(t).renamed.map((item) => [item.from, item.to]), [[before, after]]);
+    // It closed saying where it went, not "back to normal".
+    assert.match(farewell || '', /published as sensors\.Arabella_main_charge_C6_06_F4_36_0A_7C\.RSSI now/);
+    assert.ok(engine.status().incidents[0].findings.every((entry) => entry.clearedAt !== undefined));
+  });
+
+  it('is never reported when the new name is heard before the old one is missed', () => {
+    const engine = newEngine();
+    const rand = uniform(14);
+    const before = 'sensors.cabin-D2-3E.temperature';
+    const after = 'sensors.cabin_D2_3E.temperature';
+    let t = run(engine, T0, T0 + HOUR, 10 * SECOND, () => [[before, 293 + rand(), 'cabin']]);
+    t = run(engine, t, t + 10 * MINUTE, 10 * SECOND, () => [[after, 293 + rand(), 'cabin']]);
+    assert.deepEqual(engine.status().incidents, []);
+    assert.deepEqual(engine.inventory(t).renamed.map((item) => item.from), [before]);
+  });
+});
+
+describe('watch: a condition that has stood for a day', () => {
+  it('stops being reported, says so, and stays known across a restart until it reads again', () => {
+    const engine = newEngine();
+    const rand = uniform(13);
+    const path = 'navigation.underKeel.clearance';
+    const other = (t) => ['electrical.batteries.house.voltage', 12.8 + 0.01 * rand(), 'vedirect.0'];
+    let t = run(engine, T0, T0 + HOUR, 10 * SECOND, (now) => [[path, 2 + 0.1 * rand(), 'signalk-underkeel'], other(now)]);
+    // On the hard: "no value" from now on.
+    t = run(engine, t, t + 2 * HOUR, 10 * SECOND, (now) => [[path, null, 'signalk-underkeel'], other(now)]);
+    assert.equal(opened(engine, (item) => item.path === path).length, 1, 'reported');
+    let farewell;
+    t = run(engine, t, t + 24 * HOUR, MINUTE, (now) => [[path, null, 'signalk-underkeel'], other(now)], () => {
+      farewell = farewell || engine.farewellFor(path);
+    });
+    assert.deepEqual(opened(engine, (item) => item.path === path), [], 'known now');
+    assert.match(farewell || '', /No value for (?:1 d|2\d h).*reported again once it reads/);
+    assert.equal(engine.board().systems.flatMap((system) => system.rows).find((row) => row.path === path).tone, 'near');
+    // A restart, as the server does three times a day: still known.
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: t });
+    restarted.importState(saved, t);
+    t = run(restarted, t, t + HOUR, MINUTE, (now) => [[path, null, 'signalk-underkeel'], other(now)]);
+    assert.deepEqual(opened(restarted, (item) => item.path === path), []);
+    // Afloat again: it reads, and the next spell of no value is news.
+    t = run(restarted, t, t + HOUR, 10 * SECOND, (now) => [[path, 2 + 0.1 * rand(), 'signalk-underkeel'], other(now)]);
+    run(restarted, t, t + 2 * HOUR, 10 * SECOND, (now) => [[path, null, 'signalk-underkeel'], other(now)]);
+    assert.equal(opened(restarted, (item) => item.path === path).length, 1);
+  });
+});
+
+describe('watch: an incident that keeps coming back', () => {
+  it('is one entry in the history, counting the times, not fifty', () => {
+    const engine = newEngine();
+    engine.setRules([{ id: 'r-cpu', path: 'environment.nano.cpu.temperature', op: 'above', value: 350, forSeconds: 0, severity: 'warn', source: 'manual' }]);
+    const hot = (t) => (t - T0) % HOUR < 2 * MINUTE;
+    run(engine, T0, T0 + 30 * HOUR, 10 * SECOND, (t) => [['environment.nano.cpu.temperature', hot(t) ? 355 : 330, 'nano']]);
+    const incidents = engine.status().incidents;
+    const cpu = incidents.filter((incident) => incident.findings.some((entry) => entry.key === 'rule:r-cpu'));
+    // A new one at most once a day: one long run of returns, then another.
+    assert.ok(cpu.length <= 2, `${cpu.length} incidents`);
+    assert.ok(cpu[0].recurrences >= 20, `${cpu[0].recurrences} recurrences`);
+    assert.match(cpu[0].title, /\(\d+ times\)$/);
+    assert.ok(cpu[0].occurrences.every(([from, to]) => to >= from));
+    assert.ok(cpu[0].findings.length <= 50);
+  });
+});

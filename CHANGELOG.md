@@ -7,6 +7,35 @@ this project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The quiet that is not news is no longer reported, and what is news is told
+once.
+
+- **Paths that report on change**: a path that never repeats a value where a
+  sender on a clock would have, and whose readings come unevenly, is taken as
+  writing only when its value changes - the server's
+  `providers.<id>.deltaRate` above all, which a steady GNSS left unwritten
+  for minutes and which was reported *stopped updating* about a hundred
+  times a day. Its silence is its value holding while its source is heard.
+- **A witness for every silence**: each source's heartbeat is learned, and a
+  quiet path's excuses - reporting on change, a habit of going quiet - hold
+  only while its source is still heard.
+- **Silences as habits**: a silence a path keeps making and coming back from
+  is routine after three of them over six hours, as departures are; one
+  clearly longer is news.
+- **A device going quiet is one finding** (`device`), with the readings it
+  took with it, and one notification - not eighteen.
+- **Renamed paths**: a path that went quiet when one of the same name, but
+  for case and separators, appeared is taken as renamed; the old name is no
+  longer watched and its finding closes saying where it went.
+- **A condition known for a day** - a sensor without a value for a month, a
+  device unplugged - closes its finding saying so, stays amber on the board,
+  and is not raised again by every restart; it is news again when it reads.
+- **An incident that keeps coming back is one incident**, counting the
+  times, with a bar for each on the timeline: one flapping path can no longer
+  push every other incident out of the history.
+- **Incidents are named by the worst of what is open**, then the widest,
+  not by a warning that happened to open first.
+
 The panel shows the whole boat, says what is wrong in everyday words, and
 shows what the watch has learned.
 

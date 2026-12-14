@@ -114,6 +114,23 @@ describe('panel text: drawing', () => {
     assert.equal(bars[0].x1, 1, 'still going: drawn to now');
   });
 
+  it('draws an incident that keeps coming back as a bar each time, not one across the hours between', () => {
+    const back = {
+      ...longOne,
+      id: 'inc-r',
+      status: 'resolved' as const,
+      openedAt: T - 2 * HOUR,
+      resolvedAt: T - 2 * HOUR + 5 * 60 * 1000,
+      recurrences: 2,
+      occurrences: [[T - 30 * HOUR, T - 29 * HOUR], [T - 12 * HOUR, T - 11 * HOUR]] as const
+    };
+    const { bars, lanes } = timelineBars([back], T - 24 * HOUR, T);
+    assert.equal(lanes, 1);
+    assert.equal(bars.length, 2, 'the time before the window is not drawn');
+    assert.ok(bars.every((bar) => bar.incident.id === 'inc-r'));
+    assert.ok(bars[0].x1 < 0.6 && bars[1].x0 > 0.9);
+  });
+
   it('draws the line and the usual band on one scale', () => {
     const series: Array<[number, number]> = [[0, 10], [1, 10], [2, 20]];
     const geometry = trendGeometry(series, { mean: 10, low: 9, high: 11, warnLow: 7, warnHigh: 13, meanText: '', lowText: '', highText: '' }, 100, 50);

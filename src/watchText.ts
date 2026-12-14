@@ -21,6 +21,8 @@ export interface WatchFinding {
   readonly openedAt: number;
   readonly clearedAt?: number;
   readonly incidentId?: string;
+  /** From an earlier time the incident happened, before it came back. */
+  readonly earlier?: boolean;
 }
 
 export interface WatchIncident {
@@ -38,6 +40,12 @@ export interface WatchIncident {
   readonly findings: readonly WatchFinding[];
   /** Earlier cleared findings dropped to keep the incident bounded. */
   readonly omitted?: number;
+  /** How many times it came back after resolving, within a day of the last. */
+  readonly recurrences?: number;
+  /** When it first happened; `openedAt` is when it came back this time. */
+  readonly firstOpenedAt?: number;
+  /** Its earlier times, `[openedAt, resolvedAt]`, oldest first (the last 48). */
+  readonly occurrences?: readonly (readonly [number, number])[];
 }
 
 /** "3 earlier findings not shown", or '' when none were dropped. */

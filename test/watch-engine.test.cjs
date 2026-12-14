@@ -1901,9 +1901,10 @@ describe('incidents: what is still open names and rates them, and nothing chains
         'r-keel-cycling'
       ]
     );
-    // Still named by the earliest open finding; an alert again, now that the
-    // under-keel state is cycling hard again.
-    assert.equal(first.title, `${titleOf(engine, 'r-keel-clearance')} (+10 related)`);
+    // An alert again, now that the under-keel state is cycling hard again,
+    // and named by it: the worst of what is open names an incident, not the
+    // warning that happened to open first and has stood for a day.
+    assert.equal(first.title, `${titleOf(engine, 'r-keel-cycling')} (+10 related)`);
     assert.equal(first.severity, 'alert');
 
     // Each later finding on a system whose findings there had all cleared
@@ -1911,25 +1912,35 @@ describe('incidents: what is still open names and rates them, and nothing chains
     // at 00:25, ~06:00, 11:05, 16:40 and 18:05, and the remote controller
     // at 18:21 (its burst-time findings long cleared, and the 18:05
     // incident no longer forming).
+    // The CPU running warm at 00:25, ~06:00 and 18:05 is one incident that
+    // came back, not three: within a day of the last, the same finding alone.
     const own = [
       ['r-vision-fps', 67],
       ['r-nano-sd', 240],
       ['r-nano-mem-low', 580],
-      ['r-nano-cpu', 880],
-      ['r-nano-cpu', 1215],
       ['r-nano-cpu', 1300],
       ['r-rc-hh-live', 1321]
     ].map(([id, minute]) => incidentWith(engine, id, minute));
     for (const incident of own) {
       assert.notEqual(incident.id, first.id, incident.title);
-      assert.equal(incident.findings.length, 1, incident.title);
+      // Its own finding, and for the CPU the earlier times it happened.
+      assert.equal(incident.findings.filter((entry) => !entry.earlier).length, 1, incident.title);
     }
     assert.equal(new Set(own.map((incident) => incident.id)).size, own.length);
     assert.equal(engine.status().incidents.length, 1 + own.length);
     assert.deepEqual(
       own.map((incident) => incident.status),
-      ['resolved', 'resolved', 'resolved', 'resolved', 'resolved', 'active', 'active']
+      ['resolved', 'resolved', 'resolved', 'active', 'active']
     );
+    const cpu = own[3];
+    assert.equal(incidentWith(engine, 'r-nano-cpu', 880).id, cpu.id);
+    assert.equal(incidentWith(engine, 'r-nano-cpu', 1215).id, cpu.id);
+    assert.equal(cpu.recurrences, 2);
+    assert.equal(cpu.occurrences.length, 2);
+    const within = (at, minute) => at >= T + minute * MINUTE && at <= T + (minute + 1) * MINUTE;
+    assert.ok(within(cpu.openedAt, 1300), 'opened when it came back this time');
+    assert.ok(within(cpu.firstOpenedAt, 880), 'and first happened at 00:25');
+    assert.match(cpu.title, /\(3 times\)$/);
   });
 
   it('keeps a cascade over a few minutes as one incident, and nothing past its first 10 minutes', () => {
@@ -1997,8 +2008,8 @@ describe('incidents: what is still open names and rates them, and nothing chains
       65: (e) => {
         const incident = incidentWith(e, 'r-oil');
         assert.equal(incident.id, incidentWith(e, 'r-coolant').id, 'an hour on, joined by its system');
-        // Named by its earliest open finding, rated by the worst open one.
-        assert.equal(incident.title, `${titleOf(e, 'r-coolant')} (+2 related)`);
+        // Named and rated by the worst open finding: the oil pressure alert.
+        assert.equal(incident.title, `${titleOf(e, 'r-oil')} (+2 related)`);
         assert.equal(incident.severity, 'alert');
         checks.push(65);
       },

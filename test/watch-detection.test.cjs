@@ -1721,8 +1721,10 @@ describe('review of 76b201d: outages while raised, feeds held for a slow path, c
     const venus = (prefix, count, device, dieAt) =>
       paths(prefix, count, `venus.com.victronenergy.${device}`, SECOND, dieAt, 0, 'venus');
     const { engine } = simulate([...venus('battery', 6, 'battery.288', D), ...venus('solar', 4, 'solarcharger.289', Infinity), ...venus('inverter', 2, 'vebus.276', Infinity)], D, D + 3 * MINUTE);
-    assert.deepEqual(detectors(engine).filter((key) => !key.startsWith('dropout:electrical.battery')), [], 'no silent feed');
-    assert.equal(detectors(engine).length, 6);
+    // No silent feed: the one device that died, told once with its six
+    // readings, rather than as six dropouts.
+    assert.deepEqual(detectors(engine), ['device:device.venus.com.victronenergy.battery.288'], 'no silent feed');
+    assert.match(engine.status().activeFindings[0].message, /6 of its readings stopped together/);
     // NMEA 2000: `can0.115` and the like on `can0`; can0 dies while can1 reports.
     const n2k = simulate(
       [...paths('a', 8, (index) => `can0.${100 + index}`, SECOND, D, 0, 'can0'), ...paths('b', 3, (index) => `can1.${index}`, SECOND, Infinity, 0, 'can1')],
@@ -1780,12 +1782,13 @@ describe("CodeRabbit's review of 76b201d: muted paths in a feed silence", () => 
     const sample = feed((name) => (reporting.includes(name) ? 'can1.1' : stopped.includes(name) ? 'can0.1' : 'can0.2'));
     let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample([...stopped, ...reporting, ...muted]));
     for (const name of muted) engine.mute(name, t + 4 * HOUR, t);
-    // Four unmuted paths stop; an hour later the ten muted ones do.
+    // Four unmuted paths stop, all of one device: that device gone quiet;
+    // an hour later the ten muted ones do.
     t = run(engine, t, t + HOUR, SECOND, sample([...reporting, ...muted]));
-    const dropouts = stopped.map((name) => `dropout:${name}`).sort();
-    assert.deepEqual(detectors(engine).sort(), dropouts);
+    const device = ['device:device.can0.1'];
+    assert.deepEqual(detectors(engine).sort(), device);
     t = run(engine, t, t + 3 * MINUTE, SECOND, sample(reporting));
-    assert.deepEqual(detectors(engine).sort(), dropouts, 'outages an hour apart are no "14 of 18" silent feed');
+    assert.deepEqual(detectors(engine).sort(), device, 'outages an hour apart are no "14 of 18" silent feed');
   });
 
   it('keeps the muted paths of a feed already reported when a second connection joins it later', () => {

@@ -186,19 +186,22 @@ export interface TimelineBar {
 /**
  * Incidents overlapping `[from, to]` as bars across it, each in the first
  * lane where it does not overlap another, so a long one and the short ones
- * during it are all visible.
+ * during it are all visible. An incident that keeps coming back is a bar
+ * for each time it happened, not one across the hours between.
  */
 export function timelineBars(incidents: readonly WatchIncident[] | undefined, from: number, to: number): { bars: TimelineBar[]; lanes: number } {
   const span = Math.max(1, to - from);
   const ends: number[] = [];
   const bars: TimelineBar[] = [];
-  const list = (incidents ?? [])
-    .filter((incident) => incident.openedAt <= to && (incident.status === 'active' || (incident.resolvedAt ?? incident.updatedAt) >= from))
-    .slice()
-    .sort((a, b) => a.openedAt - b.openedAt);
-  for (const incident of list) {
-    const start = Math.max(from, incident.openedAt);
-    const end = Math.min(to, incident.status === 'active' ? to : incident.resolvedAt ?? incident.updatedAt);
+  const spans: { incident: WatchIncident; openedAt: number; endAt: number }[] = [];
+  for (const incident of incidents ?? []) {
+    for (const [openedAt, resolvedAt] of incident.occurrences ?? []) spans.push({ incident, openedAt, endAt: resolvedAt });
+    spans.push({ incident, openedAt: incident.openedAt, endAt: incident.status === 'active' ? to : incident.resolvedAt ?? incident.updatedAt });
+  }
+  const list = spans.filter((item) => item.openedAt <= to && item.endAt >= from).sort((a, b) => a.openedAt - b.openedAt);
+  for (const { incident, openedAt, endAt } of list) {
+    const start = Math.max(from, openedAt);
+    const end = Math.min(to, endAt);
     // Never thinner than a few minutes, so a brief one can still be seen and tapped.
     const x0 = (start - from) / span;
     const x1 = Math.max(x0 + 0.006, (end - from) / span);
