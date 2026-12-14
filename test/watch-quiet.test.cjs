@@ -263,6 +263,42 @@ describe('watch: a path its plugin renamed', () => {
   });
 });
 
+describe('watch: a state its plugin now sends with its code', () => {
+  const state = 'electrical.victron.dcdc.state';
+  const charger = 'Victron Orion Smart 12V/12V-30A Buck-Boost Converter';
+
+  it('is the same state, still heard, not a path gone quiet', () => {
+    const engine = newEngine();
+    // The plugin sent the state as words, then - updated - as
+    // `{ code, message }`, every 9 s as before.
+    let t = run(engine, T0, T0 + HOUR, 9 * SECOND, () => [[state, 'FLOAT', charger]]);
+    t = run(engine, t, t + 30 * MINUTE, 9 * SECOND, () => [[state, { code: 5, message: 'FLOAT' }, charger]]);
+    assert.deepEqual(opened(engine, () => true), []);
+    const watched = engine.exportState(t).paths;
+    assert.equal(watched.find((item) => item.path === state).lastValue, 'FLOAT');
+    assert.ok(!watched.some((item) => item.path.startsWith(`${state}.`)), 'not watched as two readings');
+    // A code the plugin has no word for is still a state.
+    t = run(engine, t, t + MINUTE, 9 * SECOND, () => [[state, { code: 252 }, charger]]);
+    assert.equal(engine.exportState(t).paths.find((item) => item.path === state).lastValue, 'code 252');
+  });
+
+  it('takes back what was watched as its parts, and says so', () => {
+    const engine = newEngine();
+    // Read in parts by an earlier version: `state.code` and `state.message`.
+    let t = run(engine, T0, T0 + HOUR, 9 * SECOND, () => [
+      [`${state}.code`, 5, charger],
+      [`${state}.message`, 'FLOAT', charger]
+    ]);
+    t = run(engine, t, t + 10 * MINUTE, 9 * SECOND, () => [[state, { code: 5, message: 'FLOAT' }, charger]]);
+    assert.deepEqual(opened(engine, () => true), []);
+    assert.ok(!engine.exportState(t).paths.some((item) => item.path.startsWith(`${state}.`)));
+    assert.deepEqual(
+      engine.inventory(t).renamed.map((item) => [item.from, item.to]),
+      [[`${state}.code`, state], [`${state}.message`, state]]
+    );
+  });
+});
+
 describe('watch: a condition that has stood for a day', () => {
   it('stops being reported, says so, and stays known across a restart until it reads again', () => {
     const engine = newEngine();

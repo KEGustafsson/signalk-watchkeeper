@@ -549,6 +549,14 @@ no longer watched, its open findings close saying where it went, and its
 feedback and habits go to the new name. The inventory lists such renames
 under `renamed`.
 
+A state some plugins send with its code (`{ code: 5, message: 'FLOAT' }`)
+is one reading at its own path: its message, or `code N` where it has
+none. A path that was watched in parts (`….state.code`,
+`….state.message`) goes to the whole as a rename does once it sends one.
+Any other value the watch cannot use, such as a list, is not watched but
+still counts as the path being heard: a path never drops out while it
+keeps sending.
+
 ## Findings, incidents and notifications
 
 A check's condition passes through a tracker that applies its persistence

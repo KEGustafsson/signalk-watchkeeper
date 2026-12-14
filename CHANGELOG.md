@@ -27,6 +27,13 @@ once.
 - **Renamed paths**: a path that went quiet when one of the same name, but
   for case and separators, appeared is taken as renamed; the old name is no
   longer watched and its finding closes saying where it went.
+- **A state sent with its code** (`{ code: 5, message: 'FLOAT' }`, as
+  bt-sensors-plugin-sk 1.4 sends a Victron charger's state and error) is
+  read as the state it names at its own path, as before the plugin changed
+  - not as a `code` and a `message` reading while the path itself is
+  reported "stopped updating". What was watched as its parts goes to it as
+  a rename. A reading the watch cannot use (a list) still counts as the path
+  being heard.
 - **A condition known for a day** - a sensor without a value for a month, a
   device unplugged - closes its finding saying so, stays amber on the board,
   and is not raised again by every restart; it is news again when it reads.
