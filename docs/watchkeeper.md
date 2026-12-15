@@ -575,14 +575,17 @@ reading has eased to three quarters of that or less, or a departure has
 swung across to the other side of usual, the finding is told by
 its height with where it is now beside it - *72 now, after reaching
 573; usually 45 – far outside its normal range at its height* - and a
-habit is compared with the height, not with the tail. Its short form for a
+habit is compared with the height, not with the tail; it is
+told so in the ticks it waits to clear too, so a reading that drops straight
+back closes with its height. Its short form for a
 line about an incident that is over (`brief`) is *reached 573, usually
 45*. A departure no bigger than its usual ones is reported only for
 lasting longer than they do, and says so (*this one is no bigger than
 those, but longer*). The crest is saved with the incident and carried over a
 restart with its finding. A departure keeps the side its crest was on, so
-it is not named *higher* one tick and *lower* the next as it swings across;
-a disagreement's crest keeps the two sources it was between, and names them
+it is not named *higher* one tick and *lower* the next as it swings across,
+and is then told without a habit, as the habit the path gives is the other
+side's; a disagreement's crest keeps the two sources it was between, and names them
 when another pair disagrees now (*A and B were up to 2.9 kn apart*). Checks
 whose size only grows while they are open (a silence, a value stuck) keep
 none.
@@ -592,7 +595,9 @@ last reading ever heard. A restart starts each path's dropout clock again
 (`lastAt`), so the time the plugin was down is not taken for a dropout, but
 a device silent since the evening before has been silent since then: its
 evidence carries `heardFor` beside `silentFor`, and the text, the
-notification's *went quiet for …* and `since` use the longer.
+notification's *went quiet for …* and `since` use the longer. A device's is
+the last thing heard from its source on any path, watched or not - its
+heartbeat, kept over a restart as `sourcesHeard` in the saved state.
 
 **Incidents** group findings. A new finding joins an active incident:
 

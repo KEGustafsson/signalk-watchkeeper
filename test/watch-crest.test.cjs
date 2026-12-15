@@ -178,6 +178,21 @@ describe('the engine tells an eased finding by its crest', () => {
     assert.match(entry.brief, /^reached 90\.\d °C, usually 80\.\d °C$/);
   });
 
+  it('closes with its height when it drops straight back, not with its last active tick', () => {
+    // Its last active tick was still near the top, told as it was; the
+    // ticks that follow, below the line it clears at, are told too.
+    const engine = newEngine();
+    const rand = noise(7);
+    let t = run(engine, T0, T0 + 40 * MINUTE, SECOND, () => [[path, 353.15 + 0.2 * rand()]]);
+    t = run(engine, t, t + 40 * SECOND, SECOND, () => [[path, 363.15 + 0.2 * rand()]]);
+    t = run(engine, t, t + 5 * MINUTE, SECOND, () => [[path, 353.15 + 0.2 * rand()]]);
+    assert.equal(engine.status().activeFindings.length, 0);
+    const [entry] = engine.status().incidents[0].findings;
+    assert.notEqual(entry.clearedAt, undefined);
+    assert.match(entry.brief, /^reached 90\.\d °C, usually 80\.\d °C$/);
+    assert.match(entry.message, /^80\.?\d* °C now, after reaching 90\.?\d* °C/);
+  });
+
   it('remembers its crest over a restart', () => {
     const rand = noise(7);
     const engine = newEngine();
@@ -240,5 +255,36 @@ describe('the crest, after the review of f7dbcab', () => {
     assert.match(plainFinding('disagree', path, same).sentence, / They were up to 19\.\d+ kn apart\.$/);
     // And over a restart.
     assert.deepEqual(crests.importCrest(JSON.parse(JSON.stringify(crest))).pair, { primary: 'A', source: 'B' });
+  });
+});
+
+describe('the crest, after the review of 93159ca', () => {
+  const RTT = { path: 'networking.edgeLink.arabella.rtt' };
+  const usual = { count: 40, peak: 15, durationMs: 25 * SECOND, sinceMs: 42 * HOUR };
+
+  it('is told across without the other side’s habit', () => {
+    // A rise that has swung below usual: the habit and length the path gives
+    // now are those of its drops, not of the rise it is named by.
+    let crest = crests.climb(undefined, 'shift', { value: 573, baseline: 45, delta: 528, z: 57.5 }, 1);
+    const below = { value: 30, baseline: 45, delta: -15, z: -10, usual, lasted: 40 * SECOND };
+    crest = crests.climb(crest, 'shift', below, 2);
+    const evidence = crests.told(crest, 'shift', below);
+    assert.equal(evidence.usual, undefined);
+    assert.equal(evidence.lasted, undefined);
+    assert.equal(evidence.crest.extreme, 573);
+    const text = narrate('shift', RTT, evidence);
+    assert.match(text.title, /higher than usual$/);
+    assert.doesNotMatch(text.message, /risen like this|dropped like this|bigger|longer/);
+    assert.doesNotMatch(plainFinding('shift', RTT, evidence).sentence, /but not/);
+  });
+
+  it('keeps its habit when it has only eased on the same side', () => {
+    let crest = crests.climb(undefined, 'shift', { value: 573, baseline: 45, delta: 528, z: 57.5 }, 1);
+    const eased = { value: 72, baseline: 45, delta: 3.7, z: 2.9, usual, lasted: 40 * SECOND };
+    crest = crests.climb(crest, 'shift', eased, 2);
+    const evidence = crests.told(crest, 'shift', eased);
+    assert.deepEqual(evidence.usual, usual);
+    assert.equal(evidence.lasted, 40 * SECOND);
+    assert.match(narrate('shift', RTT, evidence).message, /It has risen like this 40 times/);
   });
 });

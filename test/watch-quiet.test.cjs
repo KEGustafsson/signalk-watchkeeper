@@ -238,6 +238,33 @@ describe('watch: a device going quiet', () => {
     assert.match(finding.detail, /^Nothing from it for 2(?:\.\d)? h;/);
   });
 
+  it('tells the silence from the last thing heard from it, on a path not watched too', () => {
+    // Its readings stop at 08:00 but its status line, a path not watched,
+    // goes on until 08:05: after a restart it has been silent since 08:05.
+    const options = { watchEnabled: true, watchLearningMinutes: 20, watchExcludePaths: ['sensors.headingHold.status'] };
+    const engine = createWatchEngine(normalizeWatchConfig(options), { now: T0 });
+    const rand = uniform(23);
+    const hh = Array.from({ length: 8 }, (_, index) => `sensors.headingHold.p${index}`);
+    const rest = Array.from({ length: 12 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (readings, status) => () => [
+      ...(readings ? hh.map((path) => [path, 10 + rand(), 'sensesp-heading-hold.XX']) : []),
+      ...(status ? [['sensors.headingHold.status', 1, 'sensesp-heading-hold.XX']] : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(true, true));
+    t = run(engine, t, t + 5 * MINUTE, SECOND, sample(false, true));
+    const heardFrom = t;
+    t = run(engine, t, t + HOUR, SECOND, sample(false, false));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig(options), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    run(restarted, later, later + 20 * MINUTE, SECOND, sample(false, false));
+    const finding = restarted.status().activeFindings.find((item) => item.detector === 'device');
+    assert.ok(finding, 'still quiet, reported as the device');
+    assert.equal(finding.since, heardFrom - SECOND, 'quiet since its status line stopped, not since its readings did');
+  });
+
   it('reports the readings that stop while the device still talks as their own', () => {
     const engine = newEngine();
     const rand = uniform(10);
