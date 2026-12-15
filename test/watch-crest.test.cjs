@@ -185,6 +185,10 @@ describe('the engine tells an eased finding by its crest', () => {
     const rand = noise(7);
     let t = run(engine, T0, T0 + 40 * MINUTE, SECOND, () => [[path, 353.15 + 0.2 * rand()]]);
     t = run(engine, t, t + 40 * SECOND, SECOND, () => [[path, 363.15 + 0.2 * rand()]]);
+    t = run(engine, t, t + 30 * SECOND, SECOND, () => [[path, 353.15 + 0.2 * rand()]]);
+    // Still waiting to clear: the incident the panel reads says so already.
+    assert.equal(engine.status().activeFindings.length, 1);
+    assert.match(engine.status().incidents[0].findings[0].message, /after reaching 90\.?\d* °C/);
     t = run(engine, t, t + 5 * MINUTE, SECOND, () => [[path, 353.15 + 0.2 * rand()]]);
     assert.equal(engine.status().activeFindings.length, 0);
     const [entry] = engine.status().incidents[0].findings;
