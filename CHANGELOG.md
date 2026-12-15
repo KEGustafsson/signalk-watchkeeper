@@ -50,6 +50,11 @@ once.
   `cycling`, `disagree` and `rate`, saved with its incident, and carried over
   a restart; the panel's sentence leaves out a rate that still has the climb
   in it.
+- **A silence is told from the last reading ever heard**: a device quiet
+  since the evening before no longer says *went quiet for 70 s* after every
+  restart. A restart still starts each path's dropout clock again, so the
+  downtime is not a dropout; the text, `since` and the panel count from the
+  last reading (`heardFor` in the evidence).
 - **A routine departure reported for lasting longer says so**: *this one is
   no bigger than those, but longer*, and in the panel *but not for this
   long* - not *but not this far*.

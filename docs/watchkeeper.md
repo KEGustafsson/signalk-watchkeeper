@@ -581,6 +581,13 @@ those, but longer*). The crest is saved with the incident and carried over a
 restart with its finding. Checks whose size only grows while they are open
 (a silence, a value stuck) keep none.
 
+**How long a silence has lasted** is told from the path's, or the device's,
+last reading ever heard. A restart starts each path's dropout clock again
+(`lastAt`), so the time the plugin was down is not taken for a dropout, but
+a device silent since the evening before has been silent since then: its
+evidence carries `heardFor` beside `silentFor`, and the text, the
+notification's *went quiet for …* and `since` use the longer.
+
 **Incidents** group findings. A new finding joins an active incident:
 
 - **by system**, while the incident still has an open finding in the same

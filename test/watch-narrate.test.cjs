@@ -156,3 +156,16 @@ describe('finding text: states and silences', () => {
     assert.equal(say('switching').kind, 'switching');
   });
 });
+
+describe('finding text: a silence across a restart', () => {
+  it('is told from the last reading ever heard, not from the restart that started its clock again', () => {
+    const { plainFinding } = require('../lib/watch/plain.cjs');
+    const evidence = { silentFor: 70 * 1000, heardFor: 11 * HOUR, intervalMean: 1000, limit: 30000, source: 'sensesp-heading-hold.XX' };
+    const text = narrate('dropout', { path: 'sensors.headingHold.fusedHeading' }, evidence);
+    assert.equal(text.ago, 11 * HOUR);
+    assert.match(text.detail, /^No update for 11(?:\.0)? h;/);
+    assert.match(plainFinding('dropout', { path: 'sensors.headingHold.fusedHeading' }, evidence).sentence, /^Nothing for 11(?:\.0)? h;/);
+    // Without a restart between, its own clock is the whole silence.
+    assert.equal(narrate('dropout', { path: 'sensors.headingHold.fusedHeading' }, { ...evidence, heardFor: undefined }).ago, 70 * 1000);
+  });
+});

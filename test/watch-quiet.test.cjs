@@ -212,6 +212,32 @@ describe('watch: a device going quiet', () => {
     assert.deepEqual(engine.status().activeFindings, []);
   });
 
+  it('tells how long it has been quiet from its last reading, not from the last restart', () => {
+    // The boat's heading controller, silent since the evening before: after
+    // each restart its notification said "went quiet for 70 s".
+    const engine = newEngine();
+    const rand = uniform(19);
+    const hh = Array.from({ length: 8 }, (_, index) => `sensors.headingHold.p${index}`);
+    const rest = Array.from({ length: 12 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (alive) => (t) => [
+      ...(alive ? hh.map((path) => [path, 10 + rand(), 'sensesp-heading-hold.XX']) : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(true));
+    const quietFrom = t;
+    t = run(engine, t, t + 2 * HOUR, SECOND, sample(false));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    t = run(restarted, later, later + 20 * MINUTE, SECOND, sample(false));
+    const finding = restarted.status().activeFindings.find((item) => item.detector === 'device');
+    assert.ok(finding, 'still quiet, still reported');
+    assert.equal(finding.since, quietFrom - SECOND, 'quiet since its last reading, before the restart');
+    assert.match(restarted.notificationStates().get('device.sensesp-heading-hold_XX').message, /went quiet for 2(?:\.\d)? h:/);
+    assert.match(finding.detail, /^Nothing from it for 2(?:\.\d)? h;/);
+  });
+
   it('reports the readings that stop while the device still talks as their own', () => {
     const engine = newEngine();
     const rand = uniform(10);
