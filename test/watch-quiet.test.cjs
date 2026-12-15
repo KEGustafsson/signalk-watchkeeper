@@ -212,6 +212,59 @@ describe('watch: a device going quiet', () => {
     assert.deepEqual(engine.status().activeFindings, []);
   });
 
+  it('tells how long it has been quiet from its last reading, not from the last restart', () => {
+    // The boat's heading controller, silent since the evening before: after
+    // each restart its notification said "went quiet for 70 s".
+    const engine = newEngine();
+    const rand = uniform(19);
+    const hh = Array.from({ length: 8 }, (_, index) => `sensors.headingHold.p${index}`);
+    const rest = Array.from({ length: 12 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (alive) => (t) => [
+      ...(alive ? hh.map((path) => [path, 10 + rand(), 'sensesp-heading-hold.XX']) : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(true));
+    const quietFrom = t;
+    t = run(engine, t, t + 2 * HOUR, SECOND, sample(false));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    t = run(restarted, later, later + 20 * MINUTE, SECOND, sample(false));
+    const finding = restarted.status().activeFindings.find((item) => item.detector === 'device');
+    assert.ok(finding, 'still quiet, still reported');
+    assert.equal(finding.since, quietFrom - SECOND, 'quiet since its last reading, before the restart');
+    assert.match(restarted.notificationStates().get('device.sensesp-heading-hold_XX').message, /went quiet for 2(?:\.\d)? h:/);
+    assert.match(finding.detail, /^Nothing from it for 2(?:\.\d)? h;/);
+  });
+
+  it('tells the silence from the last thing heard from it, on a path not watched too', () => {
+    // Its readings stop at 08:00 but its status line, a path not watched,
+    // goes on until 08:05: after a restart it has been silent since 08:05.
+    const options = { watchEnabled: true, watchLearningMinutes: 20, watchExcludePaths: ['sensors.headingHold.status'] };
+    const engine = createWatchEngine(normalizeWatchConfig(options), { now: T0 });
+    const rand = uniform(23);
+    const hh = Array.from({ length: 8 }, (_, index) => `sensors.headingHold.p${index}`);
+    const rest = Array.from({ length: 12 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (readings, status) => () => [
+      ...(readings ? hh.map((path) => [path, 10 + rand(), 'sensesp-heading-hold.XX']) : []),
+      ...(status ? [['sensors.headingHold.status', 1, 'sensesp-heading-hold.XX']] : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(true, true));
+    t = run(engine, t, t + 5 * MINUTE, SECOND, sample(false, true));
+    const heardFrom = t;
+    t = run(engine, t, t + HOUR, SECOND, sample(false, false));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig(options), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    run(restarted, later, later + 20 * MINUTE, SECOND, sample(false, false));
+    const finding = restarted.status().activeFindings.find((item) => item.detector === 'device');
+    assert.ok(finding, 'still quiet, reported as the device');
+    assert.equal(finding.since, heardFrom - SECOND, 'quiet since its status line stopped, not since its readings did');
+  });
+
   it('reports the readings that stop while the device still talks as their own', () => {
     const engine = newEngine();
     const rand = uniform(10);
@@ -386,5 +439,100 @@ describe('watch: an incident that keeps coming back', () => {
     assert.match(cpu[0].title, /\(\d+ times\)$/);
     assert.ok(cpu[0].occurrences.every(([from, to]) => to >= from));
     assert.ok(cpu[0].findings.length <= 50);
+  });
+});
+
+describe('watch: a link that drops in and out', () => {
+  // The boat's AIS over UDP, 10:30-10:41: its one path stopped four times
+  // in eleven minutes, back for a minute or two between, and was reported
+  // stopped and back again four times.
+  const path = 'sensors.ais.class';
+  const others = Array.from({ length: 6 }, (_, index) => `environment.inside.t${index}.temperature`);
+
+  function drive(engine, rand, from, plan, onTick) {
+    let t = from;
+    for (const [ms, sending] of plan) {
+      t = run(
+        engine,
+        t,
+        t + ms,
+        SECOND,
+        (now) => [
+          // `unusable`: heard, but with nothing it can read (an array).
+          ...(sending && Math.round(now / SECOND) % 2 === 0 ? [[path, sending === 'unusable' ? [1, 2] : 'B', 'Arabella AIS.AI']] : []),
+          ...others.map((other, index) => [other, 290 + rand(), `ruuvi.${index}`])
+        ],
+        onTick
+      );
+    }
+    return t;
+  }
+
+  it('is one finding while it keeps stopping, told as stopping again and again', () => {
+    const engine = newEngine();
+    const rand = uniform(31);
+    let t = drive(engine, rand, T0, [[HOUR, true]]);
+    const opens = [];
+    let wasOpen = false;
+    const watch = (now) => {
+      const open = engine.status().activeFindings.some((item) => item.path === path);
+      if (open && !wasOpen) opens.push(now);
+      wasOpen = open;
+    };
+    const flapStart = t;
+    t = drive(engine, rand, t, [
+      [40 * SECOND, false],
+      [70 * SECOND, true],
+      [210 * SECOND, false],
+      [100 * SECOND, true],
+      [70 * SECOND, false],
+      [30 * SECOND, true],
+      [150 * SECOND, false],
+      [60 * SECOND, true]
+    ], watch);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding, 'back for a minute after its fourth stop, it is still not over');
+    assert.equal(finding.title, 'AIS class keeps stopping');
+    assert.match(finding.message, /^It has stopped 4 times in the past 1\d min, for up to (?:3\.\d|4) min\. It normally updates every 2 s/);
+    assert.ok(Math.abs(finding.since - flapStart) <= 2 * SECOND, 'since it first stopped');
+    t = drive(engine, rand, t, [[5 * MINUTE, true]], watch);
+    assert.equal(engine.status().activeFindings.some((item) => item.path === path), false, 'back for twice as long as between its stops: over');
+    assert.equal(opens.length, 2, 'once alone, then once for the rest - not four times');
+    assert.equal(engine.notificationStates().get(path)?.state ?? 'normal', 'normal');
+  });
+
+  it('counts the time it was back by what it sent, readable or not (review of 81e5acc)', () => {
+    // Back for four minutes with readings it could not use: back all the
+    // same, so it is held for twice that, not for the least hold.
+    const engine = newEngine();
+    const rand = uniform(33);
+    let t = drive(engine, rand, T0, [[HOUR, true], [40 * SECOND, false], [4 * MINUTE, 'unusable'], [40 * SECOND, false], [3 * MINUTE, true]]);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding, 'three minutes back is not yet twice the four it was back before');
+    assert.equal(finding.title, 'AIS class keeps stopping');
+    t = drive(engine, rand, t, [[6 * MINUTE, true]]);
+    assert.equal(engine.status().activeFindings.some((item) => item.path === path), false);
+  });
+
+  it('keeps a stop that comes just inside the window while it waits for its limit (review of 81e5acc)', () => {
+    // Stopped again 9 min 45 s after it came back: its silence passes its
+    // limit after the ten minutes, but it began inside them.
+    const engine = newEngine();
+    const rand = uniform(34);
+    drive(engine, rand, T0, [[HOUR, true], [40 * SECOND, false], [9 * MINUTE + 45 * SECOND, true], [60 * SECOND, false], [MINUTE, true]]);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding, 'back a minute, held: it kept stopping');
+    assert.equal(finding.title, 'AIS class keeps stopping');
+  });
+
+  it('is reported once more if it stops again long after it settled', () => {
+    const engine = newEngine();
+    const rand = uniform(32);
+    let t = drive(engine, rand, T0, [[HOUR, true], [40 * SECOND, false], [30 * MINUTE, true], [40 * SECOND, false]]);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding);
+    assert.equal(finding.title, 'AIS class stopped updating', 'a new silence, not the old one again');
+    drive(engine, rand, t, [[10 * SECOND, true]]);
+    assert.equal(engine.status().activeFindings.some((item) => item.path === path), false, 'and back at once');
   });
 });

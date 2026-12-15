@@ -564,6 +564,50 @@ A check's condition passes through a tracker that applies its persistence
 be gone before the finding clears). An open finding can rise in severity but
 does not drop back.
 
+**How far it went.** An open finding's words are rewritten from each new
+reading, and the last ones stay, in its notification and its incident. So a
+finding keeps its **crest** (`lib/watch/crest.cjs`): its furthest moment, by
+the measure its check reports in (how far from normal for `shift`, switches
+an hour for `cycling`, how far apart for `disagree`, how fast for `rate`),
+and for a departure its reading furthest from usual on the side it went
+(across north for a heading: 10° after 359° is further). Once the
+reading has eased to three quarters of that or less, or a departure has
+swung across to the other side of usual, the finding is told by
+its height with where it is now beside it - *72 now, after reaching
+573; usually 45 – far outside its normal range at its height* - and a
+habit is compared with the height, not with the tail; it is
+told so in the ticks it waits to clear too, so a reading that drops straight
+back closes with its height. Its short form for a
+line about an incident that is over (`brief`) is *reached 573, usually
+45*. A departure no bigger than its usual ones is reported only for
+lasting longer than they do, and says so (*this one is no bigger than
+those, but longer*). The crest is saved with the incident and carried over a
+restart with its finding. A departure keeps the side its crest was on, so
+it is not named *higher* one tick and *lower* the next as it swings across,
+and is then told without a habit, as the habit the path gives is the other
+side's; a disagreement's crest keeps the two sources it was between, and names them
+when another pair disagrees now (*A and B were up to 2.9 kn apart*). Checks
+whose size only grows while they are open (a silence, a value stuck) keep
+none.
+
+**A silence that keeps coming back** is one finding. A dropout clears as
+soon as the path is heard again; but one that stops again within ten minutes
+of coming back (a radio link dropping in and out) is the same silence: it
+is held open until the path has stayed back twice as long as it ever did
+between its stops (two to fifteen minutes), and is told as *AIS class keeps
+stopping: It has stopped 4 times in the past 11 min, for up to 4 min*, with
+`since` its first stop - one notification, not four that open and close.
+A muted path, or one taken into a device's silence, still clears at once.
+
+**How long a silence has lasted** is told from the path's, or the device's,
+last reading ever heard. A restart starts each path's dropout clock again
+(`lastAt`), so the time the plugin was down is not taken for a dropout, but
+a device silent since the evening before has been silent since then: its
+evidence carries `heardFor` beside `silentFor`, and the text, the
+notification's *went quiet for …* and `since` use the longer. A device's is
+the last thing heard from its source on any path, watched or not - its
+heartbeat, kept over a restart as `sourcesHeard` in the saved state.
+
 **Incidents** group findings. A new finding joins an active incident:
 
 - **by system**, while the incident still has an open finding in the same
@@ -621,6 +665,7 @@ panel's tooltip and under its trend, and returned by the API:
 | `shift` | *Victron DC-DC input voltage lower than usual*: 13.3 V, usually 13.8 V – far outside its normal range | 13.30 V, −0.54 V from its usual 13.84 V (10.8× its normal variation) |
 | `shift`, a share | *Nano memory use higher than usual*: 87 %, usually 72 % – clearly outside its normal range | 0.870, +0.152 from its usual 0.718 (7.6× its normal variation) |
 | `shift`, with a habit | *Nano CPU temperature higher than usual*: 53 °C, usually 51 °C – a little outside its normal range. It has risen like this 8 times in the past 15 h, for up to 11 min each; this one is no bigger than those | 53.4 °C, +2.7 °C from its usual 50.7 °C (3.6× its normal variation); it has had 8 such rises in the past 14.9 h, usually up to 4.0×, lasting up to 11 min |
+| `shift`, eased from its height | *Networking edge link arabella rtt higher than usual*: 72 now, after reaching 573; usually 45 – far outside its normal range at its height. It has risen like this 40 times in the past 42 h, for up to 25 s each; this one is clearly bigger | 72.0, +3.7 from its usual 45.2 (2.9× its normal variation); it reached 573.0, 57.5× its normal variation; … |
 | `dropout`, null | *Under-keel clearance sending no data*: It normally updates every 10 s (source signalk-underkeel) | No reading for 20.6 h: the sensor is sending "no value" (null); … |
 | `newState` | *Under-keel state now reads "unknown"*: Before only "alarm" or "off" | A value this path has not taken before (seen before: "alarm", "off") |
 | `cycling` | *Remote controller plugin hh live switching unusually often*: 4 switches in the last hour, normally under 1 an hour | 4 changes in the last hour, against about 0.3 per hour normally |
@@ -1565,6 +1610,7 @@ of one core. No GPU is used.
 | `lib/watch/engine.cjs` | Config, exclusions, operating states, tracker, findings, incidents, inventory, rules, export/import |
 | `lib/watch/path-monitor.cjs` | Per-path learning and the per-path checks |
 | `lib/watch/habits.cjs` | The departures each path makes and comes back from, and how far is news |
+| `lib/watch/crest.cjs` | How far an open finding went, so it is told by that once it eases |
 | `lib/watch/drivers.cjs` | Operating states learned from which changes other paths answer |
 | `lib/watch/restarts.cjs` | How each source comes back after a restart |
 | `scripts/record-stream.mjs`, `scripts/evaluate-recording.mjs` | Record a server's stream; measure the watch on it with injected faults |

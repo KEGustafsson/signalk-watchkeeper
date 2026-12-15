@@ -892,15 +892,22 @@ describe('review of 5f24be6: a settled sender that changes to bursts, and edge d
     const path = 'electrical.batteries.house.voltage';
     const rand = noise(31);
     let t = run(engine, T0, T0 + 40 * MINUTE, 5 * SECOND, () => [[path, 12.8 + 0.02 * rand()]]);
+    let reported = 0;
+    let last = false;
     for (let cycle = 0; cycle < 60; cycle += 1) {
       engine.ingest(path, 12.8 + 0.02 * rand(), t);
       engine.tick(t);
       engine.ingest(path, 12.8 + 0.02 * rand(), t + 3 * SECOND);
       engine.tick(t + 3 * SECOND);
       t = run(engine, t + 3 * SECOND, t + 5 * MINUTE, 5 * SECOND, () => []);
+      last = engine.status().activeFindings.some((item) => item.detector === 'dropout');
+      if (last) reported += 1;
     }
-    const opened = engine.stats().byDetector.dropout || 0;
-    assert.ok(opened >= 20 && opened <= 30, `${opened} dropouts: the first two dozen, not all sixty`);
+    assert.ok(reported >= 20 && reported <= 30, `reported through ${reported} outages: the first two dozen, not all sixty`);
+    assert.equal(last, false, 'its new rhythm learned');
+    // Stopping again within minutes of each burst, it is one silence that
+    // keeps coming back (the engine's followStops()), not two dozen.
+    assert.ok((engine.stats().byDetector.dropout || 0) <= 2);
   });
 
   it('keeps one copy of an edge row a request sent twice', async () => {

@@ -42,6 +42,35 @@ once.
   push every other incident out of the history.
 - **Incidents are named by the worst of what is open**, then the widest,
   not by a warning that happened to open first.
+- **A finding that eases is told by how far it went**: an alert whose
+  reading is on its way back says *72 now, after reaching 573; usually
+  45 – far outside its normal range at its height*, not *72, usually
+  45 – a little outside its normal range … this one is no bigger than
+  those* under the alert its height set. Its crest is kept for `shift`,
+  `cycling`, `disagree` and `rate`, saved with its incident, and carried over
+  a restart; the panel's sentence leaves out a rate that still has the climb
+  in it. A heading's height is the reading furthest from usual across north
+  (10° after 359°), a departure that swings across usual keeps the side it
+  was named by - without the other side's habit, which would measure a rise
+  against past drops - and a disagreement's height names its pair when
+  another pair disagrees now. A finding is told by its height while it waits
+  to clear too, so one that drops straight back closes with *reached …*.
+- **A silence that keeps coming back is one finding**: the boat's AIS over
+  UDP stopped four times in eleven minutes and was reported *stopped
+  updating* and back four times. A path that stops again within ten minutes
+  of coming back is now held open until it has stayed back twice as long as
+  it did between its stops, and says *keeps stopping: It has stopped 4 times
+  in the past 11 min, for up to 4 min*.
+- **A silence is told from the last reading ever heard**: a device quiet
+  since the evening before no longer says *went quiet for 70 s* after every
+  restart. A restart still starts each path's dropout clock again, so the
+  downtime is not a dropout; the text, `since` and the panel count from the
+  last reading (`heardFor` in the evidence). For a device that is the last
+  thing heard from it on any path, watched or not, kept over the restart
+  (`sourcesHeard` in the saved state).
+- **A routine departure reported for lasting longer says so**: *this one is
+  no bigger than those, but longer*, and in the panel *but not for this
+  long* - not *but not this far*.
 
 The panel shows the whole boat, says what is wrong in everyday words, and
 shows what the watch has learned.
