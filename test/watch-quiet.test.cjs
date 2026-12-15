@@ -441,3 +441,73 @@ describe('watch: an incident that keeps coming back', () => {
     assert.ok(cpu[0].findings.length <= 50);
   });
 });
+
+describe('watch: a link that drops in and out', () => {
+  // The boat's AIS over UDP, 10:30-10:41: its one path stopped four times
+  // in eleven minutes, back for a minute or two between, and was reported
+  // stopped and back again four times.
+  const path = 'sensors.ais.class';
+  const others = Array.from({ length: 6 }, (_, index) => `environment.inside.t${index}.temperature`);
+
+  function drive(engine, rand, from, plan, onTick) {
+    let t = from;
+    for (const [ms, sending] of plan) {
+      t = run(
+        engine,
+        t,
+        t + ms,
+        SECOND,
+        (now) => [
+          ...(sending && Math.round(now / SECOND) % 2 === 0 ? [[path, 'B', 'Arabella AIS.AI']] : []),
+          ...others.map((other, index) => [other, 290 + rand(), `ruuvi.${index}`])
+        ],
+        onTick
+      );
+    }
+    return t;
+  }
+
+  it('is one finding while it keeps stopping, told as stopping again and again', () => {
+    const engine = newEngine();
+    const rand = uniform(31);
+    let t = drive(engine, rand, T0, [[HOUR, true]]);
+    const opens = [];
+    let wasOpen = false;
+    const watch = (now) => {
+      const open = engine.status().activeFindings.some((item) => item.path === path);
+      if (open && !wasOpen) opens.push(now);
+      wasOpen = open;
+    };
+    const flapStart = t;
+    t = drive(engine, rand, t, [
+      [40 * SECOND, false],
+      [70 * SECOND, true],
+      [210 * SECOND, false],
+      [100 * SECOND, true],
+      [70 * SECOND, false],
+      [30 * SECOND, true],
+      [150 * SECOND, false],
+      [60 * SECOND, true]
+    ], watch);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding, 'back for a minute after its fourth stop, it is still not over');
+    assert.equal(finding.title, 'AIS class keeps stopping');
+    assert.match(finding.message, /^It has stopped 4 times in the past 1\d min, for up to (?:3\.\d|4) min\. It normally updates every 2 s/);
+    assert.ok(Math.abs(finding.since - flapStart) <= 2 * SECOND, 'since it first stopped');
+    t = drive(engine, rand, t, [[5 * MINUTE, true]], watch);
+    assert.equal(engine.status().activeFindings.some((item) => item.path === path), false, 'back for twice as long as between its stops: over');
+    assert.equal(opens.length, 2, 'once alone, then once for the rest - not four times');
+    assert.equal(engine.notificationStates().get(path)?.state ?? 'normal', 'normal');
+  });
+
+  it('is reported once more if it stops again long after it settled', () => {
+    const engine = newEngine();
+    const rand = uniform(32);
+    let t = drive(engine, rand, T0, [[HOUR, true], [40 * SECOND, false], [30 * MINUTE, true], [40 * SECOND, false]]);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding);
+    assert.equal(finding.title, 'AIS class stopped updating', 'a new silence, not the old one again');
+    drive(engine, rand, t, [[10 * SECOND, true]]);
+    assert.equal(engine.status().activeFindings.some((item) => item.path === path), false, 'and back at once');
+  });
+});

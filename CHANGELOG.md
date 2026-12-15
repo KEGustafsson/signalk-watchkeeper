@@ -55,6 +55,12 @@ once.
   against past drops - and a disagreement's height names its pair when
   another pair disagrees now. A finding is told by its height while it waits
   to clear too, so one that drops straight back closes with *reached …*.
+- **A silence that keeps coming back is one finding**: the boat's AIS over
+  UDP stopped four times in eleven minutes and was reported *stopped
+  updating* and back four times. A path that stops again within ten minutes
+  of coming back is now held open until it has stayed back twice as long as
+  it did between its stops, and says *keeps stopping: It has stopped 4 times
+  in the past 11 min, for up to 4 min*.
 - **A silence is told from the last reading ever heard**: a device quiet
   since the evening before no longer says *went quiet for 70 s* after every
   restart. A restart still starts each path's dropout clock again, so the

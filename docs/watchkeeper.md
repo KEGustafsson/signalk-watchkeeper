@@ -590,6 +590,15 @@ when another pair disagrees now (*A and B were up to 2.9 kn apart*). Checks
 whose size only grows while they are open (a silence, a value stuck) keep
 none.
 
+**A silence that keeps coming back** is one finding. A dropout clears as
+soon as the path is heard again; but one that stops again within ten minutes
+of coming back (a radio link dropping in and out) is the same silence: it
+is held open until the path has stayed back twice as long as it ever did
+between its stops (two to fifteen minutes), and is told as *AIS class keeps
+stopping: It has stopped 4 times in the past 11 min, for up to 4 min*, with
+`since` its first stop - one notification, not four that open and close.
+A muted path, or one taken into a device's silence, still clears at once.
+
 **How long a silence has lasted** is told from the path's, or the device's,
 last reading ever heard. A restart starts each path's dropout clock again
 (`lastAt`), so the time the plugin was down is not taken for a dropout, but
