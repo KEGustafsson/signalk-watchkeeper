@@ -46,11 +46,11 @@ function newEngine(now = T0) {
 
 describe('a finding’s crest', () => {
   it('keeps the furthest moment, and the most extreme reading on its side', () => {
-    let crest = crests.climb(undefined, 'shift', { z: 4, delta: 4, value: 60 }, 1);
-    crest = crests.climb(crest, 'shift', { z: 9, delta: 9, value: 90 }, 2);
+    let crest = crests.climb(undefined, 'shift', { z: 4, delta: 4, value: 60, baseline: 50 }, 1);
+    crest = crests.climb(crest, 'shift', { z: 9, delta: 9, value: 90, baseline: 50 }, 2);
     // The average still climbs a little after the raw readings turned.
-    crest = crests.climb(crest, 'shift', { z: 7, delta: 7, value: 95 }, 3);
-    crest = crests.climb(crest, 'shift', { z: 2, delta: 2, value: 50 }, 4);
+    crest = crests.climb(crest, 'shift', { z: 7, delta: 7, value: 95, baseline: 50 }, 3);
+    crest = crests.climb(crest, 'shift', { z: 2, delta: 2, value: 50, baseline: 50 }, 4);
     assert.equal(crest.reach, 9);
     assert.equal(crest.at, 2);
     assert.equal(crest.figures.value, 90);
@@ -58,16 +58,16 @@ describe('a finding’s crest', () => {
   });
 
   it('starts again on the other side when that goes further', () => {
-    let crest = crests.climb(undefined, 'shift', { z: 5, delta: 5, value: 70 }, 1);
-    crest = crests.climb(crest, 'shift', { z: -8, delta: -8, value: 20 }, 2);
+    let crest = crests.climb(undefined, 'shift', { z: 5, delta: 5, value: 70, baseline: 50 }, 1);
+    crest = crests.climb(crest, 'shift', { z: -8, delta: -8, value: 20, baseline: 50 }, 2);
     assert.equal(crest.side, -1);
     assert.equal(crest.extreme, 20);
   });
 
   it('is told only once the reading has eased well back from it', () => {
-    const crest = crests.climb(undefined, 'shift', { z: 10, delta: 10, value: 90 }, 1);
-    assert.equal(crests.told(crest, 'shift', { z: 9, value: 88 }).crest, undefined, 'near its height: told as it is now');
-    assert.equal(crests.told(crest, 'shift', { z: 3, value: 60 }).crest.extreme, 90);
+    const crest = crests.climb(undefined, 'shift', { z: 10, delta: 10, value: 90, baseline: 50 }, 1);
+    assert.equal(crests.told(crest, 'shift', { z: 9, value: 88, baseline: 50 }).crest, undefined, 'near its height: told as it is now');
+    assert.equal(crests.told(crest, 'shift', { z: 3, value: 60, baseline: 50 }).crest.extreme, 90);
   });
 
   it('is kept only by detectors whose size can fall back while they are open', () => {
@@ -80,8 +80,8 @@ describe('a finding’s crest', () => {
   it('is read back from a save only when it is whole', () => {
     assert.equal(crests.importCrest({ reach: 'far', at: 1, figures: {} }), undefined);
     assert.equal(crests.importCrest(['x']), undefined);
-    const crest = crests.importCrest({ reach: 9, at: 2, side: 1, extreme: 95, figures: { z: 9, value: 90, name: 'x' } });
-    assert.deepEqual(crest, { reach: 9, at: 2, side: 1, extreme: 95, figures: { z: 9, value: 90 } });
+    const crest = crests.importCrest({ reach: 9, at: 2, side: 1, extreme: 95, extremeOffset: 45, figures: { z: 9, value: 90, name: 'x' } });
+    assert.deepEqual(crest, { reach: 9, at: 2, side: 1, extreme: 95, extremeOffset: 45, figures: { z: 9, value: 90 } });
   });
 });
 
@@ -190,5 +190,55 @@ describe('the engine tells an eased finding by its crest', () => {
     const resumed = restarted.status().activeFindings.find((item) => item.detector === 'shift');
     assert.ok(resumed, 'still out, still reported');
     assert.match(resumed.message, /after reaching 90 °C/);
+  });
+});
+
+describe('the crest, after the review of f7dbcab', () => {
+  const DEG = Math.PI / 180;
+  const wrap = (angle) => ((angle % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+  it('keeps the reading furthest from usual across north, not the largest number', () => {
+    let crest = crests.climb(undefined, 'shift', { z: 6, delta: 6, value: 359 * DEG, offset: 9 * DEG }, 1);
+    crest = crests.climb(crest, 'shift', { z: 9, delta: 9, value: 10 * DEG, offset: 20 * DEG }, 2);
+    crest = crests.climb(crest, 'shift', { z: 8, delta: 8, value: 358 * DEG, offset: 8 * DEG }, 3);
+    assert.equal(crest.extreme, 10 * DEG);
+  });
+
+  it('tells a heading that crossed north by where it went', () => {
+    const engine = newEngine();
+    const rand = noise(3);
+    const path = 'sensors.headingHold.fusedHeading';
+    let t = run(engine, T0, T0 + 40 * MINUTE, SECOND, () => [[path, wrap((350 + 0.3 * rand()) * DEG)]]);
+    t = run(engine, t, t + 20 * SECOND, SECOND, () => [[path, wrap((359 + 0.3 * rand()) * DEG)]]);
+    t = run(engine, t, t + 20 * SECOND, SECOND, () => [[path, wrap((10 + 0.3 * rand()) * DEG)]]);
+    run(engine, t, t + 30 * SECOND, SECOND, () => [[path, wrap((352 + 0.3 * rand()) * DEG)]]);
+    const finding = engine.status().activeFindings.find((item) => item.detector === 'shift');
+    assert.match(finding.message, /^352 ° now, after reaching 10 °; usually 350 °/);
+  });
+
+  it('keeps the side it was named by when it swings across usual, however far', () => {
+    const crest = crests.climb(undefined, 'shift', { z: 12, delta: 12, value: 92, baseline: 80 }, 1);
+    const RTT = { path: 'networking.edgeLink.arabella.rtt' };
+    for (const z of [-10, -8]) {
+      const evidence = crests.told(crest, 'shift', { z, delta: z, value: 80 + z, baseline: 80 });
+      assert.ok(evidence.crest, `told with its crest at z ${z}`);
+      assert.match(narrate('shift', RTT, evidence).title, /higher than usual$/);
+      assert.equal(plainFinding('shift', RTT, evidence).headline, 'Edge link arabella rtt is high');
+    }
+  });
+
+  it('names the pair a disagreement’s crest was between when another pair disagrees now', () => {
+    let crest = crests.climb(undefined, 'disagree', { primary: 'A', source: 'B', diff: 10 }, 1);
+    crest = crests.climb(crest, 'disagree', { primary: 'A', source: 'C', diff: 4 }, 2);
+    const path = { path: 'navigation.speedOverGround', units: 'm/s' };
+    const now = { primary: 'A', source: 'C', primaryValue: 3, value: 3.5, diff: 0.5, usualGap: 0.1 };
+    const other = crests.told(crest, 'disagree', now);
+    assert.match(narrate('disagree', path, other).message, /; A and B were up to 19\.\d+ kn apart$/);
+    assert.match(plainFinding('disagree', path, other).sentence, / A and B were up to 19\.\d+ kn apart\.$/);
+    const same = crests.told(crest, 'disagree', { ...now, source: 'B' });
+    assert.match(narrate('disagree', path, same).message, /; up to 19\.\d+ kn apart$/);
+    assert.match(plainFinding('disagree', path, same).sentence, / They were up to 19\.\d+ kn apart\.$/);
+    // And over a restart.
+    assert.deepEqual(crests.importCrest(JSON.parse(JSON.stringify(crest))).pair, { primary: 'A', source: 'B' });
   });
 });

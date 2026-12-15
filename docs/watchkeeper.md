@@ -569,8 +569,10 @@ reading, and the last ones stay, in its notification and its incident. So a
 finding keeps its **crest** (`lib/watch/crest.cjs`): its furthest moment, by
 the measure its check reports in (how far from normal for `shift`, switches
 an hour for `cycling`, how far apart for `disagree`, how fast for `rate`),
-and for a departure its most extreme reading on the side it went. Once the
-reading has eased to three quarters of that or less, the finding is told by
+and for a departure its reading furthest from usual on the side it went
+(across north for a heading: 10° after 359° is further). Once the
+reading has eased to three quarters of that or less, or a departure has
+swung across to the other side of usual, the finding is told by
 its height with where it is now beside it - *72 now, after reaching
 573; usually 45 – far outside its normal range at its height* - and a
 habit is compared with the height, not with the tail. Its short form for a
@@ -578,8 +580,12 @@ line about an incident that is over (`brief`) is *reached 573, usually
 45*. A departure no bigger than its usual ones is reported only for
 lasting longer than they do, and says so (*this one is no bigger than
 those, but longer*). The crest is saved with the incident and carried over a
-restart with its finding. Checks whose size only grows while they are open
-(a silence, a value stuck) keep none.
+restart with its finding. A departure keeps the side its crest was on, so
+it is not named *higher* one tick and *lower* the next as it swings across;
+a disagreement's crest keeps the two sources it was between, and names them
+when another pair disagrees now (*A and B were up to 2.9 kn apart*). Checks
+whose size only grows while they are open (a silence, a value stuck) keep
+none.
 
 **How long a silence has lasted** is told from the path's, or the device's,
 last reading ever heard. A restart starts each path's dropout clock again

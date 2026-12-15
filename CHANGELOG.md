@@ -49,7 +49,10 @@ once.
   those* under the alert its height set. Its crest is kept for `shift`,
   `cycling`, `disagree` and `rate`, saved with its incident, and carried over
   a restart; the panel's sentence leaves out a rate that still has the climb
-  in it.
+  in it. A heading's height is the reading furthest from usual across north
+  (10° after 359°), a departure that swings across usual keeps the side it
+  was named by, and a disagreement's height names its pair when another
+  pair disagrees now.
 - **A silence is told from the last reading ever heard**: a device quiet
   since the evening before no longer says *went quiet for 70 s* after every
   restart. A restart still starts each path's dropout clock again, so the
