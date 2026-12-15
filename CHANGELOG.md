@@ -42,6 +42,17 @@ once.
   push every other incident out of the history.
 - **Incidents are named by the worst of what is open**, then the widest,
   not by a warning that happened to open first.
+- **A finding that eases is told by how far it went**: an alert whose
+  reading is on its way back says *72 now, after reaching 573; usually
+  45 – far outside its normal range at its height*, not *72, usually
+  45 – a little outside its normal range … this one is no bigger than
+  those* under the alert its height set. Its crest is kept for `shift`,
+  `cycling`, `disagree` and `rate`, saved with its incident, and carried over
+  a restart; the panel's sentence leaves out a rate that still has the climb
+  in it.
+- **A routine departure reported for lasting longer says so**: *this one is
+  no bigger than those, but longer*, and in the panel *but not for this
+  long* - not *but not this far*.
 
 The panel shows the whole boat, says what is wrong in everyday words, and
 shows what the watch has learned.

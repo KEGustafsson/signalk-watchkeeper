@@ -564,6 +564,23 @@ A check's condition passes through a tracker that applies its persistence
 be gone before the finding clears). An open finding can rise in severity but
 does not drop back.
 
+**How far it went.** An open finding's words are rewritten from each new
+reading, and the last ones stay, in its notification and its incident. So a
+finding keeps its **crest** (`lib/watch/crest.cjs`): its furthest moment, by
+the measure its check reports in (how far from normal for `shift`, switches
+an hour for `cycling`, how far apart for `disagree`, how fast for `rate`),
+and for a departure its most extreme reading on the side it went. Once the
+reading has eased to three quarters of that or less, the finding is told by
+its height with where it is now beside it - *72 now, after reaching
+573; usually 45 – far outside its normal range at its height* - and a
+habit is compared with the height, not with the tail. Its short form for a
+line about an incident that is over (`brief`) is *reached 573, usually
+45*. A departure no bigger than its usual ones is reported only for
+lasting longer than they do, and says so (*this one is no bigger than
+those, but longer*). The crest is saved with the incident and carried over a
+restart with its finding. Checks whose size only grows while they are open
+(a silence, a value stuck) keep none.
+
 **Incidents** group findings. A new finding joins an active incident:
 
 - **by system**, while the incident still has an open finding in the same
@@ -621,6 +638,7 @@ panel's tooltip and under its trend, and returned by the API:
 | `shift` | *Victron DC-DC input voltage lower than usual*: 13.3 V, usually 13.8 V – far outside its normal range | 13.30 V, −0.54 V from its usual 13.84 V (10.8× its normal variation) |
 | `shift`, a share | *Nano memory use higher than usual*: 87 %, usually 72 % – clearly outside its normal range | 0.870, +0.152 from its usual 0.718 (7.6× its normal variation) |
 | `shift`, with a habit | *Nano CPU temperature higher than usual*: 53 °C, usually 51 °C – a little outside its normal range. It has risen like this 8 times in the past 15 h, for up to 11 min each; this one is no bigger than those | 53.4 °C, +2.7 °C from its usual 50.7 °C (3.6× its normal variation); it has had 8 such rises in the past 14.9 h, usually up to 4.0×, lasting up to 11 min |
+| `shift`, eased from its height | *Networking edge link arabella rtt higher than usual*: 72 now, after reaching 573; usually 45 – far outside its normal range at its height. It has risen like this 40 times in the past 42 h, for up to 25 s each; this one is clearly bigger | 72.0, +3.7 from its usual 45.2 (2.9× its normal variation); it reached 573.0, 57.5× its normal variation; … |
 | `dropout`, null | *Under-keel clearance sending no data*: It normally updates every 10 s (source signalk-underkeel) | No reading for 20.6 h: the sensor is sending "no value" (null); … |
 | `newState` | *Under-keel state now reads "unknown"*: Before only "alarm" or "off" | A value this path has not taken before (seen before: "alarm", "off") |
 | `cycling` | *Remote controller plugin hh live switching unusually often*: 4 switches in the last hour, normally under 1 an hour | 4 changes in the last hour, against about 0.3 per hour normally |
@@ -1565,6 +1583,7 @@ of one core. No GPU is used.
 | `lib/watch/engine.cjs` | Config, exclusions, operating states, tracker, findings, incidents, inventory, rules, export/import |
 | `lib/watch/path-monitor.cjs` | Per-path learning and the per-path checks |
 | `lib/watch/habits.cjs` | The departures each path makes and comes back from, and how far is news |
+| `lib/watch/crest.cjs` | How far an open finding went, so it is told by that once it eases |
 | `lib/watch/drivers.cjs` | Operating states learned from which changes other paths answer |
 | `lib/watch/restarts.cjs` | How each source comes back after a restart |
 | `scripts/record-stream.mjs`, `scripts/evaluate-recording.mjs` | Record a server's stream; measure the watch on it with injected faults |
