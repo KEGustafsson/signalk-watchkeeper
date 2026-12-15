@@ -458,7 +458,8 @@ describe('watch: a link that drops in and out', () => {
         t + ms,
         SECOND,
         (now) => [
-          ...(sending && Math.round(now / SECOND) % 2 === 0 ? [[path, 'B', 'Arabella AIS.AI']] : []),
+          // `unusable`: heard, but with nothing it can read (an array).
+          ...(sending && Math.round(now / SECOND) % 2 === 0 ? [[path, sending === 'unusable' ? [1, 2] : 'B', 'Arabella AIS.AI']] : []),
           ...others.map((other, index) => [other, 290 + rand(), `ruuvi.${index}`])
         ],
         onTick
@@ -498,6 +499,30 @@ describe('watch: a link that drops in and out', () => {
     assert.equal(engine.status().activeFindings.some((item) => item.path === path), false, 'back for twice as long as between its stops: over');
     assert.equal(opens.length, 2, 'once alone, then once for the rest - not four times');
     assert.equal(engine.notificationStates().get(path)?.state ?? 'normal', 'normal');
+  });
+
+  it('counts the time it was back by what it sent, readable or not (review of 81e5acc)', () => {
+    // Back for four minutes with readings it could not use: back all the
+    // same, so it is held for twice that, not for the least hold.
+    const engine = newEngine();
+    const rand = uniform(33);
+    let t = drive(engine, rand, T0, [[HOUR, true], [40 * SECOND, false], [4 * MINUTE, 'unusable'], [40 * SECOND, false], [3 * MINUTE, true]]);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding, 'three minutes back is not yet twice the four it was back before');
+    assert.equal(finding.title, 'AIS class keeps stopping');
+    t = drive(engine, rand, t, [[6 * MINUTE, true]]);
+    assert.equal(engine.status().activeFindings.some((item) => item.path === path), false);
+  });
+
+  it('keeps a stop that comes just inside the window while it waits for its limit (review of 81e5acc)', () => {
+    // Stopped again 9 min 45 s after it came back: its silence passes its
+    // limit after the ten minutes, but it began inside them.
+    const engine = newEngine();
+    const rand = uniform(34);
+    drive(engine, rand, T0, [[HOUR, true], [40 * SECOND, false], [9 * MINUTE + 45 * SECOND, true], [60 * SECOND, false], [MINUTE, true]]);
+    const finding = engine.status().activeFindings.find((item) => item.path === path);
+    assert.ok(finding, 'back a minute, held: it kept stopping');
+    assert.equal(finding.title, 'AIS class keeps stopping');
   });
 
   it('is reported once more if it stops again long after it settled', () => {
