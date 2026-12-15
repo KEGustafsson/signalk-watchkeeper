@@ -34,6 +34,10 @@ receivers do not corroborate.
   several times a day) is reported the first few times, then only when it
   goes further or lasts longer than its own episodes make likely, against an
   alert budget the sensitivity sets.
+- **Told as it was.** An alert that has eased is told by how far it went
+  (*72 now, after reaching 573*), not by its fading tail. A silence is told
+  from the last reading ever heard, across restarts, and a link that keeps
+  dropping in and out is one alert that says so, not one for every drop.
 - **Its own yardsticks.** A sensor is stuck when it holds a value far longer
   than it ever normally does in that operating state; a counter shows itself
   by its resets and is watched by how fast it counts.
