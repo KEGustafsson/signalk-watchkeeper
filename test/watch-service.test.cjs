@@ -1111,7 +1111,8 @@ describe('review of 76b201d: the connection a delta came in on', () => {
       drive(3 * MINUTE, (device) => device !== 'battery.288');
       const active = service.status().activeFindings;
       assert.deepEqual(active.filter((finding) => finding.detector === 'feed'), [], 'no silent feed');
-      assert.equal(active.filter((finding) => finding.detector === 'dropout').length, 6);
+      // The one device that died, told once rather than as six dropouts.
+      assert.deepEqual(active.map((finding) => `${finding.detector}:${finding.path}`), ['device:device.venus.com.victronenergy.battery.288']);
     } finally {
       service.stop();
     }

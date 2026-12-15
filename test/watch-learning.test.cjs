@@ -1340,8 +1340,11 @@ describe('watch learning: yardsticks learned from the data', () => {
     assert.ok(found, 'the step is reported');
     // In its readings' spreads it is small: reported because its average
     // left where it usually strays, not because the readings went far.
-    const spreads = Number(/\(([\d.]+)× its normal variation/.exec(found.detail)[1]);
+    const spreads = Number(/([\d.]+)× its normal variation/.exec(found.detail)[1]);
     assert.ok(spreads < 6, `in its readings' spreads it is small: ${found.detail}`);
+    // What it was judged by comes first, with its own multiple.
+    const strays = Number(/\(its average usually stays within ±[^,]+, ([\d.]+)× that now; /.exec(found.detail)[1]);
+    assert.ok(strays >= 6, found.detail);
   });
 
   it('does not report the same step on a path whose readings wander together', () => {
@@ -1479,6 +1482,46 @@ describe('review of 5d015da: what a restart teaches', () => {
     const restored = restartLearning.importRestarts(JSON.parse(JSON.stringify(restarts)));
     assert.deepEqual(restored.sources.__proto__.reacquire, [MINUTE]);
     assert.equal(Object.getPrototypeOf({}).reacquire, undefined);
+  });
+});
+
+describe('watch learning: a count kept by a plugin that restarts', () => {
+  it('takes a count that starts over with its source for a reset, not a drop, however little it counts after', () => {
+    const count = 'networking.edgeLink.boat.retransmissions';
+    let engine = newEngine();
+    let value = 20;
+    // A retransmission now and then, and a burst of them: whole numbers that
+    // only ever go up.
+    let t = run(engine, T0, T0 + 3 * HOUR, SECOND, (now) => {
+      if ((now - T0) % (8 * MINUTE) === 0) value += 1;
+      if (now - T0 === 2 * HOUR) value += 2900;
+      return [[count, value]];
+    });
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    t += 10 * SECOND;
+    engine = newEngine({}, t);
+    engine.importState(saved, t);
+    // The link plugin restarts with the server: its last count is announced
+    // again, then it counts from where it starts over, and hardly moves.
+    const start = t;
+    t = run(engine, t, t + 2 * HOUR, SECOND, (now) => [[count, now - start < 5 * SECOND ? value : now - start < 40 * MINUTE ? 5 : 9]]);
+    // (The burst before it was news: a link that retransmitted 2900 times.)
+    assert.deepEqual(opened(engine, 'shift').filter((entry) => entry.path === count && entry.openedAt >= start), [], 'its count starting over is not a level that dropped');
+    const state = engine.exportState(t).paths.find((item) => item.path === count);
+    assert.equal(monitor.isCounterState(state), true, JSON.stringify({ resets: state.resets, falls: state.falls, rises: state.rises }));
+  });
+
+  it('still reports a whole-number measurement that reads lower after a restart', () => {
+    const level = 'plugins.example.quality';
+    const rand = noise(12);
+    let engine = newEngine();
+    let t = run(engine, T0, T0 + 3 * HOUR, SECOND, () => [[level, Math.round(80 + 3 * rand())]]);
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    t += 10 * SECOND;
+    engine = newEngine({}, t);
+    engine.importState(saved, t);
+    t = run(engine, t, t + HOUR, SECOND, () => [[level, Math.round(40 + 3 * rand())]]);
+    assert.deepEqual(opened(engine, 'shift').map((entry) => entry.path), [level]);
   });
 });
 

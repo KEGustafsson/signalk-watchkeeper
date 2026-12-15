@@ -75,6 +75,7 @@ describe('the plugin', () => {
     plugin.registerWithRouter({ get: () => (again += 1), post: () => (again += 1) });
     assert.equal(again, 0);
     assert.deepEqual(Object.keys(routes).sort(), [
+      'GET /watch/board',
       'GET /watch/inventory',
       'GET /watch/report',
       'GET /watch/series',

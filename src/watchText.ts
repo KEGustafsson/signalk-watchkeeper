@@ -15,6 +15,9 @@ export interface WatchFinding {
   readonly severity: WatchSeverity;
   readonly title: string;
   readonly message: string;
+  /** The same in everyday words, for the panel. */
+  readonly headline?: string;
+  readonly sentence?: string;
   readonly openedAt: number;
   readonly clearedAt?: number;
   readonly incidentId?: string;
@@ -32,6 +35,8 @@ export interface WatchFinding {
   readonly since?: number;
   /** Closed by a plugin restart while still open (it did not come back after it), not seen to recover. */
   readonly closedByRestart?: boolean;
+  /** From an earlier time the incident happened, before it came back. */
+  readonly earlier?: boolean;
 }
 
 export interface WatchIncident {
@@ -49,6 +54,12 @@ export interface WatchIncident {
   readonly findings: readonly WatchFinding[];
   /** Earlier cleared findings dropped to keep the incident bounded. */
   readonly omitted?: number;
+  /** How many times it came back after resolving, within a day of the last. */
+  readonly recurrences?: number;
+  /** When it first happened; `openedAt` is when it came back this time. */
+  readonly firstOpenedAt?: number;
+  /** Its earlier times, `[openedAt, resolvedAt]`, oldest first (the last 48). */
+  readonly occurrences?: readonly (readonly [number, number])[];
 }
 
 /** "3 earlier findings not shown", or '' when none were dropped. */
@@ -93,6 +104,18 @@ export interface WatchStatus {
   readonly rules?: readonly WatchRuleStatus[];
   readonly lessSensitive?: ReadonlyArray<{ readonly path: string; readonly dismissals: number; readonly factor: number }>;
   readonly mutes?: ReadonlyArray<{ readonly path: string; readonly until: number }>;
+  /** The operating state now, as each gate path reads it. */
+  readonly operating?: ReadonlyArray<{ readonly path: string; readonly name: string; readonly state: string }>;
+  /** What the watch has learned to expect and no longer reports. */
+  readonly habits?: ReadonlyArray<{
+    readonly path: string;
+    readonly name?: string;
+    readonly key: string;
+    readonly count: number;
+    readonly peak: number;
+    readonly durationMs: number;
+    readonly sinceMs: number;
+  }>;
 }
 
 export interface WatchInventoryRow {
@@ -120,6 +143,14 @@ export interface WatchInventory {
   readonly capabilities: ReadonlyArray<{ readonly id: string; readonly label: string; readonly available: boolean; readonly detail: string }>;
   readonly paths: readonly WatchInventoryRow[];
   readonly truncated?: number;
+  /** State changes found to bring departures of other paths with them. */
+  readonly learnedStates?: ReadonlyArray<{
+    readonly driver: string;
+    readonly transitions?: number;
+    readonly paths: ReadonlyArray<{ readonly path: string; readonly together?: number; readonly lagMs?: number; readonly answerMs?: number }>;
+  }>;
+  /** How each source has come back after restarts. */
+  readonly restarts?: ReadonlyArray<{ readonly source: string; readonly reacquireMs?: number; readonly detourMs?: number; readonly restarts?: number }>;
 }
 
 /** One inventory row in words: `watching · continuous · every 1 s · 2 sources (n2k.10 primary)`. */

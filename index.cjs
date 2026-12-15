@@ -406,6 +406,18 @@ module.exports = function createPlugin(app, dependencies = {}) {
     }
   };
 
+  /** GET /watch/board: every watched path under its system, as the panel shows the boat. */
+  const watchBoardHandler = async (req, res) => {
+    if (rejectIfStopped(res)) {
+      return;
+    }
+    try {
+      res.status(200).json(watchService.board());
+    } catch (error) {
+      sendError(res, error, 500, 'Unknown watch failure.');
+    }
+  };
+
   /** GET /watch/report?hours=24: what the watch saw, as facts and plain lines. */
   const watchReportHandler = async (req, res) => {
     if (rejectIfStopped(res)) {
@@ -702,6 +714,7 @@ module.exports = function createPlugin(app, dependencies = {}) {
       router.get('/watch/series', watchSeriesHandler);
       router.get('/watch/inventory', watchInventoryHandler);
       router.get('/watch/unusual', watchUnusualHandler);
+      router.get('/watch/board', watchBoardHandler);
       router.post('/watch/rules/compile', watchRuleCompileHandler);
       router.post('/watch/rules/save', watchRuleSaveHandler);
       router.post('/watch/rules/add', watchRuleAddHandler);

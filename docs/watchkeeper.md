@@ -153,6 +153,12 @@ standard Signal K path or a plugin's own.
     to 6 hours, confirmed by two rises, for a path never seen falling that
     has counted 30 times, as a retransmission count restarted from zero may
     not tick again for an hour. A named counter is reset the same way. A
+    drop during the path's start-up after a restart is a reset at once,
+    with no rises needed, when its values are whole numbers that have risen
+    at least ten times for each fall: the plugin that keeps the count
+    restarted with the server and counts from where it starts over (a
+    link's retransmissions from 2933 to 5), however long it takes to count
+    again. A measurement reading lower after a restart is still judged. A
     save from before resets were told from falls learns again, once, whether
     each path falls.
   A climb alone is never enough: a voltage under an unknown name and
@@ -278,7 +284,8 @@ floor), which decides whether the path is departing at all.
 | Check | Fires when | Severity | Persist / clear |
 | --- | --- | --- | --- |
 | **Unusually high / low** (`shift`) | `\|departure\| ≥ zWarn`, and, for a path with a [habit](#habits) of such departures, clearly beyond it (in `z`); clears below `zClear`. The text gives `z`, and how far its average usually stays when that is much less than its spread; and its last few seconds' average, with the last reading beside it, when the two disagree | `alert` at `\|departure\| ≥ zAlert` (and `z` twice its habit), else `warn` | 15 s / 60 s |
-| **Stopped updating** (`dropout`) | A path that updates at least once a minute (30+ samples) has been silent for more than `max(30 s, 10 × usual interval)` | `warn` | immediate / on next update |
+| **Stopped updating** (`dropout`) | A path that updates at least once a minute (30+ samples) has been silent for more than `max(30 s, 10 × usual interval)`. Three things are not reported, each only while the path's **source is still heard** - something from that `$source`, on any path, since this path went quiet and within the source's own dropout limit (its heartbeat, learned as a path's interval is): **a path that reports on change** (see below), whose silence is its value holding; **a silence the path keeps making and coming back from** (a habit of `dropout`, [Habits](#habits)), unless this one lasts clearly longer; and nothing about a whole source going quiet, which is always judged as it is. A path that reports on change with no witness is reported after an hour, or 1.5 times its longest gap. **A condition that has stood for a day** past its limit - silent since its last reading ever heard, or sending "no value" - is no longer reported: its finding closes saying so (*No value for 28 d: taken as how it is now, and reported again once it reads*), its board row stays amber, and a restart does not bring it back; it is news again once the path reads | `warn` | immediate / on next update |
+| **Device quiet** (`device`) | 3 or more paths of one `$source` are silent and nothing has been heard from that source since the last of them went quiet: one finding for the device (*sensesp-heading-hold.XX went quiet: 18 of its readings stopped together: …*), its paths' dropouts folded into it, one notification `notifications.watchkeeper.device.<source>`. Not for paths a data-feed silence took. Paths of a source that still talks are their own dropouts | `warn` | immediate |
 | **Data feed silent** (`feed`) | At least 4 regularly updating paths, and at least half of them, are silent at once, having gone quiet together, with nothing on their connections still reporting. Together: each silent path's silence may have begun at one moment - within 5 minutes or its own dropout limit after its last sample for a steady path, within its limit for a cycling or raised one. Of the moments most such paths share, the latest that makes a silent feed is the candidate (else the one most paths share): a group that went quiet an hour before keeps its own dropouts, and its paths are left out of the count, as they were not reporting when the feed went quiet; paths that went quiet after it are counted among the paths the half is taken of. The paths of a silent feed already reported stay in it while they are silent, so a second connection going quiet later joins it rather than unfolding it. Only moments enough paths share to be a silent feed are judged (at least 4 silent, and at least as many as the steady paths still reporting), the 8 newest of them, plus the one most paths share: the work per tick stays bounded however many paths died one by one. A connection is the label the server gives the update's source (`update.source.label`: `can0` for `can0.35`, the plugin's id - `venus` - for every device of a plugin whose `$source` names the device after several dots), kept with the path across a restart; without one (a history replay), the part of the source before its last dot (`can0` of `can0.35`, `n2k.can1` of `n2k.can1.35`); a source with no dot is a connection of its own, and paths with no known source are one. A path is live when it is not overdue (silent for no longer than 1.5 times its interval, and at least the jitter; a raised or cycling one until its own limit) and reported after its connection's paths of the group went quiet (the group, for a connection with none in it) beyond the jitter of its own interval: a sample later than its interval after the last of them, or two samples since. So a connection whose paths stopped a minute before another's is live by what it sent after its own silence: its paths are dropouts, not part of the other connection's silent feed. The jitter is twice the group's shortest interval, 5 s to 1 min. A slow path whose one sample came in a few seconds after the rest went quiet was still on its way, and is not evidence that the connection lives; nor is a raised path seen in that window. A live path, a raised or cycling one included, counts toward the paths the half is taken of; a connection with a live path did not die, so its silent paths are their own dropouts. A raised or cycling path that is neither silent nor live is left out. A connection with a path that is neither live nor overdue yet, and due to report within 2 minutes of the connection's paths going quiet (a steady path an interval after its last sample; a raised or cycling one after its last gap, or a cycle's longest outage, and not yet past 1.5 times that), is undecided: the feed waits for that path, and so do the dropouts of the silent paths that would fold into it - none of them is reported until the path proves live (its connection's silent paths are their dropouts, at once) or misses its next sample (the feed, with no dropouts), and for 2 minutes after that connection's paths went quiet at most, after which it is decided as it stands: a path elsewhere that dies later does not start the wait again. If the silence is a feed even with the undecided connections taken for live, it is reported without them, and their paths wait. So the feed alert comes up to one slow interval, at most 2 minutes, later (with a 55 s path that sent once 12 s after the rest stopped, at 95 s rather than 30 s), and it does not open and then clear into its paths' dropouts a minute later. A finding that opens in the tick an incident resolved joins that incident again, and the incident is then named after it: a silent feed that cleared into its paths' dropouts is no longer *Signal K data stopped arriving*. Reported once instead of per path. Decided over all paths, and reported unless the silence is only the muted paths': at least half of the unmuted regular paths must be silent too, so a gateway that dies is a silent feed even with some of its paths muted, and muted paths going quiet alone are not. A muted path counts only if its silence may have begun at the moment the unmuted ones' did - the test they pass (within 5 minutes or its own dropout limit after its last sample), or with the paths of a feed already reported - and its connection has no live path: a sensor muted because it is unplugged is not evidence that the feed died now, and is left out of the paths the half is taken of; muted paths that went quiet an hour after four unmuted ones did are not one silence with them, and count among the paths the half is taken of, as they were reporting then. At least 4 unmuted paths (or all of them, if fewer) must be silent. The dropouts of the paths it counts fold into it; other dropouts stay open. Muting `feed` mutes it; the counted paths' dropouts stay folded into it while muted | `alert` | immediate |
 | **Looks stuck** (`frozen`) | A continuous path repeats exactly the same non-zero value 30+ times, for at least 5 minutes and at least twice as long as it normally holds one value in its current operating state (100+ samples, and 30+ runs over 30+ minutes of them, learned). "Normally" is the run length below which 99 % of its time was spent, rounded up to a power of two of a second: a wind sensor that never holds a value for more than 2 s is stuck after 5 minutes of one; a stopped engine's coolant that sits on one reading for half an hour is stuck after a little over two hours; a counter that ticks in bursts and then sits for hours is a counter (or holds for hours) and is not stuck. Not while it re-learns, and not while it is silent or sends no value (its dropout reports that): the hold is timed to its last sample. Only against enough of the path's holding: the runs learned must add up to six times the limit, and a limit longer than 5 minutes is judged only once they cover a day of watching - observed time, so hours the plugin was down and spells of no value do not count (slow sensors sit still longest at night; a sea-water temperature's evening plateaus say nothing of its night). Reading again after a spell of no value starts a new hold. A silence, an operating-state change or a restart starts the hold again from then, so a sensor that comes back stuck is judged from its return | `warn` | immediate |
 | **New state** (`newState`) | A discrete path takes a value never seen before, after learning. Held 10 minutes | `warn` | immediate |
@@ -514,6 +521,42 @@ report lists what it has learned to expect, and `status()` has them under
 feedback) forgets them: a departure the crew wants to hear about is never
 got used to.
 
+### Paths that report on change
+
+Some senders write a value only when it changes: the server's
+`providers.<id>.deltaRate` (worked out every 5 s, written when the figure
+changes - a steady GNSS sits on one figure for minutes), a plugin writing a
+charger's mode when it switches. Their silence is a value holding. The watch
+tells them apart by what a sender on a clock would have done: over about the
+last 600 readings it adds up the chance each had of repeating the one before
+(for a state, the share of time in the state it was in; for a number, its
+grid - whole numbers, or the decimals its sender rounds to, or a whole
+multiple of those its steps make - against how widely it varies:
+`step / (2 s √π)`). A path that would have repeated itself 15 times or more
+by now and has done so at most a tenth as often, **and** whose readings come
+unevenly (the spread of its gaps at least half their mean; a clock's are
+even), reports on change. A noisy float on no grid, a sensor stepping through
+a cycle on a clock, and a path that repeats itself are never taken for one.
+The inventory marks such paths `onChange`.
+
+### Renamed paths
+
+A plugin update may rename a path (`…main_charge-C6-06-…RSSI` to
+`…main_charge_C6_06_…RSSI`). A silent path for which a path of the same name,
+case, dots, dashes and underscores aside, was first seen after it, is heard
+now, and was heard after it fell silent, has been renamed: the old name is
+no longer watched, its open findings close saying where it went, and its
+feedback and habits go to the new name. The inventory lists such renames
+under `renamed`.
+
+A state some plugins send with its code (`{ code: 5, message: 'FLOAT' }`)
+is one reading at its own path: its message, or `code N` where it has
+none. A path that was watched in parts (`….state.code`,
+`….state.message`) goes to the whole as a rename does once it sends one.
+Any other value the watch cannot use, such as a list, is not watched but
+still counts as the path being heard: a path never drops out while it
+keeps sending.
+
 ## Findings, incidents and notifications
 
 A check's condition passes through a tracker that applies its persistence
@@ -540,8 +583,10 @@ alone, whatever its age (a finding that cleared in that tick counts as still
 open), and the incident is then named after it while it is
 open. Findings are kept in the order they started.
 
-While an incident is active it is named after its earliest finding that is
-still open, and its `severity` is the worst among its open findings: an
+While an incident is active it is named after the finding that matters most
+of those still open - the worst, then the widest (the data feed, then a
+whole device, before one path), then the earliest - and its `severity` is
+the worst among its open findings: an
 incident whose alerts have cleared and that is left with warnings is a
 warning, in the panel and in its title. Once every finding has cleared it is
 resolved, keeps the name it had last, and is shown at the worst severity it
@@ -554,6 +599,17 @@ dropped, its title (*… (+N related)*) still counts them, and the incident
 carries their number as `omitted`, which the panel and the copied incident text
 show as *N earlier findings not shown*. The last 50
 incidents are kept.
+
+**An incident that keeps coming back** is one incident. A finding that would
+start a new incident, within a day of an incident of it that resolved on its
+own (not cut short by a restart) and that was in its system alone, reopens
+that one: `openedAt` is when it came back this time, `firstOpenedAt` when it
+first happened, `recurrences` how many times it came back, and
+`occurrences` the spans of its last 48 earlier times, which the timeline
+draws as a bar each. Its earlier findings stay, marked `earlier`, and are not
+counted as related; its title says how many times (*… (13 times)*). It moves
+to the front of the history, so a path flapping all day takes one place
+there, not all 50.
 
 **How a finding reads.** Each finding has a `title` and a `message` in an
 owner's words - these are what the panel, the copied incident and the Signal K
@@ -599,23 +655,20 @@ panel's tooltip and under its trend, and returned by the API:
   one line. A level carries `brief`, its value and usual alone, for the line
   about it once it is over.
 
-**In the panel** an incident reads from what matters now to what is over:
+**Copy as text** on an incident gives it from what matters now to what is over:
 
 ```
 Alert: Under-keel clearance sending no data (+17 related)
 Needs attention now
 ⚠ Under-keel sensor sending no data – since yesterday 20:25 (21 h)
   Clearance and escape heading are empty. It normally updates every 10 s (source signalk-underkeel)
-  [Each of the 2: trend, mute or not useful]
 ⚠ Nano CPU temperature higher than usual – since 15:40 (80 min)
   53 °C, usually 51 °C – a little outside its normal range. It has risen like this 8 times …
-  [Trend] [Mute 1 h] [Not useful]
 Earlier – all back to normal
 • 20:25 Several systems switched state at once (under-keel, remote controller, vision, heading hold):
   4 switches in the last hour, normally under 1 an hour. All settled by 22:34.
 • 20:25 Victron DC-DC input voltage lower than usual: 13.3 V, usually 13.8 V. Normal again at 21:11.
 • 00:25 Nano SD card use higher than usual: 30 %, usually 29 %. Normal again at 01:26.
-  [Show all 8]
 ```
 
 - The headline is the incident's `title` and its colour the incident's
@@ -629,17 +682,13 @@ Earlier – all back to normal
   over it reads *Over at HH:MM; a plugin restart closed part of it*.
 - Open findings come first, the most severe first, each with since when and
   for how long; cleared ones follow in the order they started, one line each
-  with when they were back to normal. More than six earlier lines show the
-  first five and *Show all*.
-- **Trend**, **Mute 1 h** and **Not useful** are only on open findings.
+  with when they were back to normal.
 - Findings that say the same kind of thing and started within a minute of
   each other share a line: state switching on several systems (*Several
   systems switched state at once (…)*), and no data - or no updates - from
-  several readings of one system (*Under-keel sensor sending no data*). The
-  findings themselves are a click away, with their buttons when open.
-- **Copy as text** gives the same lines, under *Needs attention now* and
-  *Earlier – all back to normal*, and at most 1,800 characters: when the
-  lines do not fit, the last one says how many findings were left out.
+  several readings of one system (*Under-keel sensor sending no data*).
+- The text is at most 1,800 characters: when the lines do not fit, the last
+  one says how many findings were left out.
 
 **Notifications.** Each watched path gets one notification carrying its worst
 open finding, plus one each for GNSS, the data feed and each rule. Incidents
@@ -668,12 +717,50 @@ says how long the data has been missing.
 - What was sent is recorded only once the server accepts the batch. A
   refused batch is retried on the next tick, so a warning or its clearance is
   never lost.
-- A cleared finding publishes `normal` with "Back to normal: …".
+- A cleared finding publishes `normal` with "Back to normal: …" - or, when
+  it closed because the condition has stood for a day or the path was
+  renamed, with what happened instead.
 - Stopping the plugin clears every watch notification.
 
 **Mutes** (`POST /watch/mute`, or **Mute 1 h** in the panel) suppress a path or
 pattern for 1 minute to 7 days. Muting `navigation.position` mutes the GNSS
 checks, and muting `feed` mutes the data-feed finding.
+
+## The panel
+
+The panel (**Webapps → Signal K Watchkeeper**) leads with one line: what
+needs attention now, in everyday words (*House battery voltage is low*,
+*12.49 V. Normally 13.79 V – 13.99 V (moored, engines stopped). Falling
+1.29 V a minute.*), or *All normal* and when the last problem cleared.
+Under it, the operating state the boat is judged in (*Engines stopped*,
+*Moored*, *Night*), how many values are watched and still learning, and the
+GNSS check. Four tabs:
+
+- **Boat** - a tile for each of the boat's systems (Electrical, Engines,
+  Navigation, Network, On board, Sensors, …), green, amber or red. A
+  problem opens in its tile: its headline and sentence, its last hour drawn
+  over the path's usual band, how long it has lasted, what went wrong in
+  other systems at the same time, **Mute 1 h**, **Mute 1 day**, **Not
+  useful**, and the measured statement under **Details**. Every other value
+  shows what it reads, *normally a – b* and its last hour; the closest to
+  their limits first, the rest under **Show all**.
+- **Last 24 h** - the day's incidents on a timeline (tap a bar for what
+  happened), the watch report, every incident kept, and replay.
+- **What it has learned** - the routine it no longer reports (habits), the
+  operating states and the state changes found to move other paths, how
+  each source comes back after a restart, and what it can check on this
+  boat.
+- **Your watches** - rules in plain words.
+
+`GET /watch/board` is what the Boat tab shows: each system with its paths,
+each with `value` (in its units), `usual` (its band now, as numbers and
+text), `spark` (its last hour, by the minute), `closeness` (how far toward a
+warning, 1 at the warning level), `tone`, the operating state it is judged
+in, and its open findings with `headline`, `sentence` and `details`. Every
+finding carries `headline` and `sentence` too, beside its `title` and
+measured `message`. `GET /watch/series` also returns the path's band as
+`usual`, and `GET /watch/status` the current operating state as
+`operating`.
 
 ## Your own watches (rules)
 

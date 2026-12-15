@@ -510,10 +510,92 @@ describe('watch engine: incidents', () => {
     assert.ok(gnss.findings.every((finding) => finding.detector.startsWith('gnss.')));
   });
 
+  it('does not fold a later, unrelated finding into an incident a long silence keeps open, and names it by what goes on', () => {
+    const engine = newEngine();
+    const rand = noise(33);
+    const fps = 'vision.system.inferenceFps';
+    const clearance = 'navigation.underKeel.clearance';
+    let t = run(engine, T0, T0 + 40 * MINUTE, SECOND * 10, () => [[fps, 12 + 0.1 * rand()], [clearance, 3 + 0.05 * rand()]]);
+    // The vision rate dips for five minutes; a minute in, the under-keel
+    // sensor starts sending "no value", and keeps on.
+    const start = t;
+    t = run(engine, t, t + 30 * MINUTE, SECOND * 10, (now) => [
+      [fps, (now - start < 5 * MINUTE ? 6 : 12) + 0.1 * rand()],
+      [clearance, now - start < MINUTE ? 3 + 0.05 * rand() : null]
+    ]);
+    let active = engine.status().incidents.filter((incident) => incident.status === 'active');
+    assert.equal(active.length, 1, JSON.stringify(active.map((incident) => incident.title)));
+    assert.deepEqual(active[0].findings.map((finding) => finding.path), [fps, clearance]);
+    assert.equal(active[0].title, 'Under-keel clearance sending no data (+1 related)', 'named by what is still going');
+    // Two hours on, the vision rate dips again: its own incident.
+    t = run(engine, t, t + 2 * 60 * MINUTE, SECOND * 10, () => [[fps, 12 + 0.1 * rand()], [clearance, null]]);
+    const again = t;
+    t = run(engine, t, t + 10 * MINUTE, SECOND * 10, (now) => [[fps, (now - again < 5 * MINUTE ? 6 : 12) + 0.1 * rand()], [clearance, null]]);
+    active = engine.status().incidents.filter((incident) => incident.status !== 'resolved' || incident.openedAt >= again);
+    const later = engine.status().incidents.find((incident) => incident.openedAt >= again);
+    assert.ok(later, JSON.stringify(engine.status().incidents.map((incident) => incident.title)));
+    assert.deepEqual(later.findings.map((finding) => finding.path), [fps]);
+    const old = engine.status().incidents.find((incident) => incident.openedAt === active.find((item) => item.openedAt < again).openedAt);
+    assert.deepEqual(old.findings.map((finding) => finding.path), [fps, clearance]);
+  });
+
+  it('gives the panel a path\'s usual band in its units, and the operating state now', () => {
+    const engine = newEngine();
+    const rand = noise(41);
+    const voltage = 'electrical.batteries.house.voltage';
+    run(engine, T0, T0 + 40 * MINUTE, SECOND * 5, () => [[voltage, 13.4 + 0.02 * rand()], ['navigation.state', 'moored']]);
+    const series = engine.series(voltage);
+    assert.ok(series.usual, 'a learned measurement has a band');
+    assert.ok(Math.abs(series.usual.mean - 13.4) < 0.02, String(series.usual.mean));
+    assert.ok(series.usual.low < series.usual.mean && series.usual.mean < series.usual.high);
+    assert.ok(series.usual.warnLow < series.usual.low && series.usual.warnHigh > series.usual.high, 'a warning starts beyond the band');
+    assert.match(series.usual.lowText, / V$/);
+    assert.match(series.lastText, /^13\.\d\d V$/);
+    assert.equal(engine.series('navigation.state').usual, undefined, 'a state has no band');
+    assert.deepEqual(engine.status().operating.map((item) => [item.path, item.state]), [['navigation.state', 'moored']]);
+  });
+
+  it('shows each path to its own precision: whole counts as whole, a wide spread coarser, a tiny one finer', () => {
+    const { displayDecimals, formatValue } = require('../lib/watch/format.cjs');
+    assert.equal(displayDecimals('networking.edgeLink.boat.retransmissions', undefined, { spread: 4.7, allInteger: true }), 0);
+    assert.equal(displayDecimals('networking.edgeLink.boat.rtt', undefined, { spread: 9 }), 1, 'not 95.808');
+    assert.equal(displayDecimals('networking.edgeLink.boat.ratio', undefined, { spread: 0.00002 }), 4, 'not 0.000');
+    assert.equal(displayDecimals('propulsion.main.temperature', 'K', { spread: 1.6 }), 1, 'the unit\'s own');
+    assert.equal(displayDecimals('electrical.batteries.house.voltage', 'V', { spread: 0.02 }), 2);
+    assert.equal(displayDecimals('networking.edgeLink.boat.rtt', undefined, { spread: 0.0001, resolution: 0.1 }), 1, 'never finer than it reports');
+    assert.equal(displayDecimals('a.b.c', undefined, { spread: 0 }), undefined);
+    assert.equal(formatValue('networking.edgeLink.boat.rtt', 95.808, undefined, 1), '95.8');
+  });
+
+  it('shows the boat by system, each path with its value, its normal and its problem in plain words', () => {
+    const engine = newEngine();
+    const rand = noise(52);
+    const voltage = 'electrical.batteries.house.voltage';
+    const rtt = 'networking.edgeLink.boat.rtt';
+    let t = run(engine, T0, T0 + 40 * MINUTE, SECOND * 5, () => [[voltage, 13.9 + 0.02 * rand()], [rtt, 90 + 3 * rand()], ['navigation.state', 'moored']]);
+    t = run(engine, t, t + 4 * MINUTE, SECOND * 5, (now) => [[voltage, 13.9 - ((now - t) / MINUTE) * 0.4 + 0.02 * rand()], [rtt, 90 + 3 * rand()], ['navigation.state', 'moored']]);
+    const board = engine.board(t);
+    const electrical = board.systems.find((system) => system.id === 'electrical');
+    assert.equal(board.systems[0].id, 'electrical', 'the system with a problem comes first');
+    assert.equal(electrical.tone, 'alert');
+    const battery = electrical.rows[0];
+    assert.equal(battery.name, 'House battery voltage');
+    assert.match(battery.value, / V$/);
+    assert.equal(battery.findings[0].headline, 'House battery voltage is low');
+    assert.match(battery.findings[0].sentence, /^1\d\.\d\d V\. Normally 13\.\d\d V – 13\.\d\d V \(moored\)\. Falling 0\.\d\d V a minute\.$/);
+    assert.match(battery.findings[0].details, /its normal variation/);
+    const network = board.systems.find((system) => system.id === 'network');
+    assert.equal(network.name, 'Network');
+    assert.equal(network.rows[0].name, 'Edge link boat rtt', 'the system word is the tile\'s');
+    assert.equal(network.rows[0].tone, 'ok');
+    assert.ok(network.rows[0].usual && network.rows[0].spark.length >= 2);
+  });
+
   it('names paths the way an operator would, with units inferred where no metadata exists', () => {
     const { describePath, formatValue } = require('../lib/watch/format.cjs');
     assert.equal(describePath('electrical.batteries.house.voltage'), 'House battery voltage');
     assert.equal(describePath('propulsion.port.oilPressure'), 'Port engine oil pressure');
+    assert.equal(describePath('propulsion.constructor.oilPressure'), 'Constructor engine oil pressure', 'an engine named like an Object property is its own name');
     assert.equal(describePath('tanks.freshWater.0.currentLevel'), 'Fresh water tank current level');
     assert.equal(describePath('environment.inside.engineRoom.temperature'), 'Engine room temperature');
     assert.equal(describePath('anything.at.all', 'Coolant'), 'Coolant');
@@ -1826,9 +1908,10 @@ describe('incidents: what is still open names and rates them, and nothing chains
         'r-keel-cycling'
       ]
     );
-    // Still named by the earliest open finding; an alert again, now that the
-    // under-keel state is cycling hard again.
-    assert.equal(first.title, `${titleOf(engine, 'r-keel-clearance')} (+10 related)`);
+    // An alert again, now that the under-keel state is cycling hard again,
+    // and named by it: the worst of what is open names an incident, not the
+    // warning that happened to open first and has stood for a day.
+    assert.equal(first.title, `${titleOf(engine, 'r-keel-cycling')} (+10 related)`);
     assert.equal(first.severity, 'alert');
 
     // Each later finding on a system whose findings there had all cleared
@@ -1836,25 +1919,35 @@ describe('incidents: what is still open names and rates them, and nothing chains
     // at 00:25, ~06:00, 11:05, 16:40 and 18:05, and the remote controller
     // at 18:21 (its burst-time findings long cleared, and the 18:05
     // incident no longer forming).
+    // The CPU running warm at 00:25, ~06:00 and 18:05 is one incident that
+    // came back, not three: within a day of the last, the same finding alone.
     const own = [
       ['r-vision-fps', 67],
       ['r-nano-sd', 240],
       ['r-nano-mem-low', 580],
-      ['r-nano-cpu', 880],
-      ['r-nano-cpu', 1215],
       ['r-nano-cpu', 1300],
       ['r-rc-hh-live', 1321]
     ].map(([id, minute]) => incidentWith(engine, id, minute));
     for (const incident of own) {
       assert.notEqual(incident.id, first.id, incident.title);
-      assert.equal(incident.findings.length, 1, incident.title);
+      // Its own finding, and for the CPU the earlier times it happened.
+      assert.equal(incident.findings.filter((entry) => !entry.earlier).length, 1, incident.title);
     }
     assert.equal(new Set(own.map((incident) => incident.id)).size, own.length);
     assert.equal(engine.status().incidents.length, 1 + own.length);
     assert.deepEqual(
       own.map((incident) => incident.status),
-      ['resolved', 'resolved', 'resolved', 'resolved', 'resolved', 'active', 'active']
+      ['resolved', 'resolved', 'resolved', 'active', 'active']
     );
+    const cpu = own[3];
+    assert.equal(incidentWith(engine, 'r-nano-cpu', 880).id, cpu.id);
+    assert.equal(incidentWith(engine, 'r-nano-cpu', 1215).id, cpu.id);
+    assert.equal(cpu.recurrences, 2);
+    assert.equal(cpu.occurrences.length, 2);
+    const within = (at, minute) => at >= T + minute * MINUTE && at <= T + (minute + 1) * MINUTE;
+    assert.ok(within(cpu.openedAt, 1300), 'opened when it came back this time');
+    assert.ok(within(cpu.firstOpenedAt, 880), 'and first happened at 00:25');
+    assert.match(cpu.title, /\(3 times\)$/);
   });
 
   it('keeps a cascade over a few minutes as one incident, and nothing past its first 10 minutes', () => {
@@ -1922,8 +2015,8 @@ describe('incidents: what is still open names and rates them, and nothing chains
       65: (e) => {
         const incident = incidentWith(e, 'r-oil');
         assert.equal(incident.id, incidentWith(e, 'r-coolant').id, 'an hour on, joined by its system');
-        // Named by its earliest open finding, rated by the worst open one.
-        assert.equal(incident.title, `${titleOf(e, 'r-coolant')} (+2 related)`);
+        // Named and rated by the worst open finding: the oil pressure alert.
+        assert.equal(incident.title, `${titleOf(e, 'r-oil')} (+2 related)`);
         assert.equal(incident.severity, 'alert');
         checks.push(65);
       },

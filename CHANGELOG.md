@@ -5,6 +5,105 @@ All notable changes to `signalk-watchkeeper` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project uses [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+The quiet that is not news is no longer reported, and what is news is told
+once.
+
+- **Paths that report on change**: a path that never repeats a value where a
+  sender on a clock would have, and whose readings come unevenly, is taken as
+  writing only when its value changes - the server's
+  `providers.<id>.deltaRate` above all, which a steady GNSS left unwritten
+  for minutes and which was reported *stopped updating* about a hundred
+  times a day. Its silence is its value holding while its source is heard.
+- **A witness for every silence**: each source's heartbeat is learned, and a
+  quiet path's excuses - reporting on change, a habit of going quiet - hold
+  only while its source is still heard.
+- **Silences as habits**: a silence a path keeps making and coming back from
+  is routine after three of them over six hours, as departures are; one
+  clearly longer is news.
+- **A device going quiet is one finding** (`device`), with the readings it
+  took with it, and one notification - not eighteen.
+- **Renamed paths**: a path that went quiet when one of the same name, but
+  for case and separators, appeared is taken as renamed; the old name is no
+  longer watched and its finding closes saying where it went.
+- **A state sent with its code** (`{ code: 5, message: 'FLOAT' }`, as
+  bt-sensors-plugin-sk 1.4 sends a Victron charger's state and error) is
+  read as the state it names at its own path, as before the plugin changed
+  - not as a `code` and a `message` reading while the path itself is
+  reported "stopped updating". What was watched as its parts goes to it as
+  a rename. A reading the watch cannot use (a list) still counts as the path
+  being heard.
+- **A condition known for a day** - a sensor without a value for a month, a
+  device unplugged - closes its finding saying so, stays amber on the board,
+  and is not raised again by every restart; it is news again when it reads.
+- **An incident that keeps coming back is one incident**, counting the
+  times, with a bar for each on the timeline: one flapping path can no longer
+  push every other incident out of the history.
+- **Incidents are named by the worst of what is open**, then the widest,
+  not by a warning that happened to open first.
+
+The panel shows the whole boat, says what is wrong in everyday words, and
+shows what the watch has learned.
+
+- **The boat at a glance**: a tile for each system (Electrical, Engines,
+  Navigation, Network, On board, …), green, amber or red, with every value
+  it watches - what it reads, what it normally reads in the operating state
+  the boat is in, and its last hour drawn over that - the closest to their
+  limits first. A problem opens in its tile, with what went wrong in other
+  systems at the same time. `GET /watch/board`.
+- **Findings in everyday words**: *House battery voltage is low* - *12.49 V.
+  Normally 13.79 V – 13.99 V (moored, engines stopped). Falling 1.29 V a
+  minute.* The exact figures (`detail`) are under Details; the notifications
+  keep the owner's wording described under 0.3.0. Every finding has
+  `headline` and `sentence`.
+- **One line first**: what needs attention now and for how long, or *All
+  normal*; the operating state as a few words (*Engines stopped*,
+  *Moored*, *Night*).
+- **The last 24 hours on a timeline**, every incident kept, the report and
+  replay together.
+- **What it has learned, visible**: the routine it no longer reports, the
+  operating states and what they move, how each source comes back after a
+  restart, and what it can check on this boat.
+- Names read as a navigator says them: *Port engine oil temperature*, not
+  *Prt_engine engine oil temperature*; an uptime as a time (*19 d*).
+- Larger text and stronger contrast.
+- **Known conditions** - quiet or without a value for a day - are listed on
+  their own, not under *Getting close*, and the headline no longer says *All
+  normal* while they stand.
+- The headline and the Boat count stay current on every tab.
+- Incidents and timeline bars open from the keyboard; a recurring incident's
+  bars each show their own start.
+- A device finding has no *Not useful* (the device check does not use it).
+- A trend line is the last hour by the clock: a path quiet for hours has none.
+- A rule on a coded state's part (`….state.code == 2`) still gets it, now
+  that the state is read whole.
+- The board takes the place of the incident list described under 0.3.0: an
+  incident opens from its tile or the timeline, and **Copy as text** still
+  gives *Needs attention now* and *Earlier – all back to normal*.
+
+### Fixed
+
+- **A count that starts over with its plugin is a reset, not a drop**: a
+  link's retransmissions went from 2933 to 5 when the server restarted and
+  were reported as *unusually low (139.9×)*, because a reset was only taken
+  as one after five more counts, which that count may take hours to make. A
+  drop during a path's start-up after a restart, on whole numbers that have
+  risen at least ten times for each fall, is now its count starting over -
+  whatever its name - and a measurement reading lower after a restart is
+  still reported.
+- **Numbers to each path's own precision**: whole-number counts without
+  decimals (*5, −2928 from its usual 2933*), a value whose spread is wide
+  with fewer (*95.8*, not *95.808*), a tiny ratio with as many as it needs,
+  and never finer than the sensor reports; temperatures and voltages keep
+  their usual places.
+- **Mute 1 day** beside *Mute 1 h*, for something known about - a plugin
+  with nothing to read while moored.
+- A departure judged by how far its average strays now says so first, with
+  its own multiple (*its average usually stays within ±0.01 s, 9.0× that
+  now; 1.7× its normal variation*), so the number beside the verdict is the
+  one that decided it.
+
 ## [0.3.0]
 
 What the watch tunes to a boat is now learned from that boat's own data,

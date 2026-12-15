@@ -15,6 +15,8 @@
     "src/test-node-shims.d.ts",
     "src/watchText.ts",
     "src/watchText.test.ts",
+    "src/panelText.ts",
+    "src/panelText.test.ts",
     "src/clipboard.ts",
     "src/clipboard.test.ts",
     "src/types.ts",
