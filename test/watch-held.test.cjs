@@ -19,6 +19,7 @@ const { createWatchEngine, normalizeWatchConfig } = require('../lib/watch/engine
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 const T0 = Date.parse('2026-06-01T08:00:00Z');
 
 function noise(seed = 1) {
@@ -139,7 +140,7 @@ describe('a source whose readings all switched at once', () => {
     assert.equal(found.length, 1, JSON.stringify(found.map((item) => item.title)));
     assert.equal(found[0].title, 'SatHead.GN went quiet');
     assert.match(found[0].message, /^5 of its readings switched to Arabella AIS\.GN: /);
-    assert.deepEqual([...notified], ['switched.SatHead_GN']);
+    assert.deepEqual([...notified], ['switched.SatHead_GN_ayswgs']);
     // Over once their switches are old news, all together.
     run(engine, t, t + 12 * MINUTE, SECOND, feed(rand, false));
     assert.deepEqual(engine.status().activeFindings.filter((item) => item.detector === 'failover'), []);
@@ -268,6 +269,129 @@ describe('a source whose readings all switched at once', () => {
       engine.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
       ['SatHead.GN.aux went quiet']
     );
+  });
+
+  it('tells a new switch after the last it took as its own (review of ec03e83)', () => {
+    const engine = newEngine();
+    const rand = noise(49);
+    const [late, ...first] = gnss.slice(0, 4);
+    const sample = (quiet) => () =>
+      [late, ...first].flatMap((path, index) => [
+        ...(quiet.includes(path) ? [] : [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ]);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample([]));
+    t = run(engine, t, t + 9 * MINUTE + 50 * SECOND, SECOND, sample(first));
+    assert.deepEqual(
+      engine.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
+      ['SatHead.GN went quiet']
+    );
+    // Between two ticks the three switches become old news and the fourth
+    // reading loses the source too.
+    for (let at = t; at < t + 40 * SECOND; at += SECOND) for (const [path, value, source] of sample(at < t + 5 * SECOND ? first : gnss)(at)) engine.ingest(path, value, at, source);
+    run(engine, t + 40 * SECOND, t + 2 * MINUTE, SECOND, sample(gnss));
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.deepEqual(
+      found.map((item) => item.path),
+      [late],
+      JSON.stringify(found.map((item) => item.title))
+    );
+  });
+
+  it('keeps a reading it took while still in its start-up hold through a mute (review of ec03e83)', () => {
+    const battery = ['house.voltage', 'house.current', 'house.temperature', 'start.voltage'].map((name) => `electrical.batteries.${name}`);
+    const slow = battery[3];
+    const sample = (rand, quiet) => () =>
+      battery.flatMap((path, index) => [...(quiet.includes(path) ? [] : [[path, 10 + index + 0.01 * rand(), 'bmv']]), [path, 10 + index + 0.01 * rand(), 'shunt']]);
+    const engine = newEngine();
+    const rand = noise(50);
+    const t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(rand, []));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    saved.restarts = { sources: { bmv: { reacquire: Array(8).fill(SECOND), detour: [] }, shunt: { reacquire: Array(8).fill(SECOND), detour: [] } } };
+    // One reading takes ten minutes to settle after a restart.
+    saved.paths.find((item) => item.path === slow).restartSettles = Array(8).fill(10 * MINUTE);
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    const first = battery.slice(0, 3);
+    let at = run(restarted, later, later + 30 * SECOND, SECOND, sample(rand, []));
+    at = run(restarted, at, later + 200 * SECOND, SECOND, sample(rand, first));
+    assert.deepEqual(
+      restarted.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
+      ['bmv went quiet']
+    );
+    at = run(restarted, at, later + 240 * SECOND, SECOND, sample(rand, battery));
+    restarted.mute('source.bmv', at + HOUR, at);
+    const told = new Set();
+    run(restarted, at, later + 15 * MINUTE, SECOND, sample(rand, battery), () => {
+      for (const item of restarted.status().activeFindings) if (item.detector === 'failover') told.add(item.title);
+    });
+    assert.deepEqual([...told], [], 'the source is muted, and all four went with it');
+  });
+
+  it('does not wait on the start-up of readings it takes over from findings already told (review of ec03e83)', () => {
+    const battery = ['house.voltage', 'house.current', 'house.temperature'].map((name) => `electrical.batteries.${name}`);
+    // Each reading has its own sender, and D as a backup; E joins after the restart.
+    const sample = (rand, { own, d, e }) => () =>
+      battery.flatMap((path, index) => [
+        ...(own ? [[path, 10 + index + 0.01 * rand(), `x${index}`]] : []),
+        ...(d ? [[path, 10 + index + 0.01 * rand(), 'D']] : []),
+        ...(e ? [[path, 10 + index + 0.01 * rand(), 'E']] : [])
+      ]);
+    const engine = newEngine();
+    const rand = noise(53);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(rand, { own: true, d: true }));
+    t = run(engine, t, t + MINUTE, SECOND, sample(rand, { d: true }));
+    assert.equal(engine.status().activeFindings.filter((item) => item.detector === 'failover').length, 3, 'three switches, from three senders');
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    saved.restarts = { sources: Object.fromEntries(['x0', 'x1', 'x2', 'D', 'E'].map((name) => [name, { reacquire: Array(8).fill(SECOND), detour: [] }])) };
+    // The readings take a quarter of an hour to settle after a restart.
+    for (const item of saved.paths) if (battery.includes(item.path)) item.restartSettles = Array(8).fill(15 * MINUTE);
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    let at = run(restarted, later, later + 3 * MINUTE, SECOND, sample(rand, { d: true, e: true }));
+    // D stops: the three readings' findings resume, and are taken over.
+    const gaps = [];
+    let seen = false;
+    run(restarted, at, later + 9 * MINUTE, SECOND, sample(rand, { e: true }), (now) => {
+      const told = restarted.status().activeFindings.some((item) => item.detector === 'failover');
+      seen = seen || told;
+      if (seen && !told) gaps.push((now - later) / SECOND);
+    });
+    assert.ok(seen);
+    assert.deepEqual(gaps, [], 'told all along once told, alone or as D');
+    assert.deepEqual(
+      restarted.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
+      ['D went quiet']
+    );
+  });
+
+  it('gives sources whose names differ only in their punctuation notifications of their own (review of ec03e83)', () => {
+    const engine = newEngine();
+    const rand = noise(51);
+    const other = ['environment.wind.speedApparent', 'environment.wind.angleApparent', 'environment.depth.belowTransducer'];
+    const sample = (primary) => () => [
+      ...gnss.slice(0, 3).flatMap((path, index) => [...(primary ? [[path, 1 + index + 0.01 * rand(), 'n2k.1']] : []), [path, 1 + index + 0.01 * rand(), 'backup']]),
+      ...other.flatMap((path, index) => [...(primary ? [[path, 5 + index + 0.01 * rand(), 'n2k_1']] : []), [path, 5 + index + 0.01 * rand(), 'backup']])
+    ];
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(true));
+    run(engine, t, t + 2 * MINUTE, SECOND, sample(false));
+    const keys = [...engine.notificationStates()].filter(([, state]) => state.state !== 'normal').map(([key]) => key);
+    assert.equal(keys.length, 2, JSON.stringify(keys));
+    assert.ok(keys.includes('switched.n2k_1'), JSON.stringify(keys));
+  });
+
+  it('does not mute a reading whose path a source mute starts (review of ec03e83)', () => {
+    const engine = newEngine();
+    const rand = noise(52);
+    const path = 'source.SatHead.GN.level';
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, () => [[path, 5 + 0.01 * rand(), 'tank']]);
+    engine.mute('source.SatHead.GN', t + HOUR, t);
+    t = run(engine, t, t + MINUTE, SECOND, () => [[path, 5 + 0.01 * rand(), 'tank']]);
+    const row = engine.board(t).systems.flatMap((system) => system.rows).find((item) => item.path === path);
+    assert.ok(row, 'watched');
+    assert.equal(row.muted, undefined);
   });
 
   it('still tells a single reading that switched as its own', () => {

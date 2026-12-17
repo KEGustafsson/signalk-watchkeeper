@@ -14,9 +14,10 @@ once.
   quiet and its twelve readings switching to the backup were twelve
   *switched source* warnings. Three or more paths switching away from one
   source are now one, *SatHead.GN went quiet: 12 of its readings switched
-  to …*. Muting it with `source.<source>` mutes that source alone, as
-  `device.<source>` now mutes one device, not every other whose name
-  starts the same.
+  to …*, one notification `switched.<source>`. Muting it with
+  `source.<source>` mutes that source alone, as `device.<source>` now
+  mutes one device, not every other whose name starts the same, nor a
+  reading's path.
 - **A departure still where it went is told as it is**: *LTE rsrq -11 now,
   after reaching -11* - a reading that stayed put while its baseline crept
   toward it - now reads *-11, usually -10 – far outside its normal range*.
