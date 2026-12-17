@@ -265,6 +265,26 @@ describe('watch: a device going quiet', () => {
     assert.equal(finding.since, heardFrom - SECOND, 'quiet since its status line stopped, not since its readings did');
   });
 
+  it('mutes the one device named, not another whose name starts the same (review of fc477e6)', () => {
+    const engine = newEngine();
+    const rand = uniform(24);
+    const hh = Array.from({ length: 6 }, (_, index) => `sensors.headingHold.p${index}`);
+    const aux = Array.from({ length: 6 }, (_, index) => `sensors.headingHoldAux.p${index}`);
+    const rest = Array.from({ length: 24 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (talking) => () => [
+      ...(talking ? hh.map((path) => [path, 10 + rand(), 'hh']) : []),
+      ...(talking ? aux.map((path) => [path, 10 + rand(), 'hh.aux']) : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(true));
+    engine.mute('device.hh', t + HOUR, t);
+    run(engine, t, t + 5 * MINUTE, SECOND, sample(false));
+    assert.deepEqual(
+      engine.status().activeFindings.filter((item) => item.detector === 'device').map((item) => item.path),
+      ['device.hh.aux']
+    );
+  });
+
   it('reports the readings that stop while the device still talks as their own', () => {
     const engine = newEngine();
     const rand = uniform(10);

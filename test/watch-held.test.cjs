@@ -201,6 +201,75 @@ describe('a source whose readings all switched at once', () => {
     assert.deepEqual([...told], [], 'still coming back, as far as its readings know');
   });
 
+  it('is told once its readings’ own start-up holds are over, not after the watch’s (review of fc477e6)', () => {
+    const battery = ['house.voltage', 'house.current', 'house.temperature', 'start.voltage', 'start.current'].map((name) => `electrical.batteries.${name}`);
+    const both = (rand, primary) => () =>
+      battery.flatMap((path, index) => [...(primary ? [[path, 10 + index + 0.01 * rand(), 'bmv']] : []), [path, 10 + index + 0.01 * rand(), 'shunt']]);
+    const engine = newEngine();
+    const rand = noise(46);
+    const t = run(engine, T0, T0 + 30 * MINUTE, SECOND, both(rand, true));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    // The bmv is back within a second of a restart; most of the boat's
+    // sources take ten minutes, which holds what is no one path's for five.
+    saved.restarts = {
+      sources: {
+        bmv: { reacquire: Array(8).fill(SECOND), detour: [] },
+        ...Object.fromEntries(['a', 'b', 'c', 'd'].map((name) => [name, { reacquire: Array(8).fill(10 * MINUTE), detour: [] }]))
+      }
+    };
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    let toldAt;
+    run(restarted, later, later + 6 * MINUTE, SECOND, both(rand, false), (now) => {
+      if (toldAt === undefined && restarted.status().activeFindings.some((item) => item.title === 'bmv went quiet')) toldAt = now;
+    });
+    assert.ok(toldAt !== undefined && toldAt - later < 4 * MINUTE, `told ${toldAt === undefined ? 'never' : `after ${(toldAt - later) / SECOND} s`}`);
+  });
+
+  it('keeps its readings while muted, though most of their switches are old news (review of fc477e6)', () => {
+    const engine = newEngine();
+    const rand = noise(47);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    // Three readings switch, then two more six minutes later.
+    const first = gnss.slice(0, 3);
+    t = run(engine, t, t + 6 * MINUTE, SECOND, () =>
+      gnss.flatMap((path, index) => [
+        ...(first.includes(path) ? [] : [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ])
+    );
+    t = run(engine, t, t + 6 * MINUTE, SECOND, feed(rand, false));
+    assert.deepEqual(
+      engine.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
+      ['SatHead.GN went quiet']
+    );
+    // Only the last two are still news; the operator mutes the source.
+    engine.mute('source.SatHead.GN', t + 60 * MINUTE, t);
+    const told = new Set();
+    run(engine, t, t + 3 * MINUTE, SECOND, feed(rand, false), () => {
+      for (const item of engine.status().activeFindings) if (item.detector === 'failover') told.add(item.title);
+    });
+    assert.deepEqual([...told], [], 'not handed back one by one');
+  });
+
+  it('mutes the one source named, not another whose name starts the same (review of fc477e6)', () => {
+    const engine = newEngine();
+    const rand = noise(48);
+    const aux = ['environment.wind.speedApparent', 'environment.wind.angleApparent', 'environment.depth.belowTransducer'];
+    const sample = (primary) => () => [
+      ...feed(rand, primary)(),
+      ...aux.flatMap((path, index) => [...(primary ? [[path, 5 + index + 0.01 * rand(), 'SatHead.GN.aux']] : []), [path, 5 + index + 0.01 * rand(), 'Arabella AIS.GN']])
+    ];
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(true));
+    engine.mute('source.SatHead.GN', t + 60 * MINUTE, t);
+    run(engine, t, t + 2 * MINUTE, SECOND, sample(false));
+    assert.deepEqual(
+      engine.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
+      ['SatHead.GN.aux went quiet']
+    );
+  });
+
   it('still tells a single reading that switched as its own', () => {
     const engine = newEngine();
     const rand = noise(42);
