@@ -1,0 +1,158 @@
+'use strict';
+
+// What two days on the boat showed after #10:
+// - "LTE rsrq -11 now, after reaching -11" and "GNSS delta rate 5.8 Hz now,
+//   after reaching 5.8 Hz": readings that stayed where they went, told as
+//   eased because their baseline crept toward them;
+// - "retransmit rate 0.00 now, after reaching 0.00": a burst only the few
+//   seconds' average caught, told by a reading that was already back;
+// - "LTE rsrq -9.0, usually -9.9 – far outside", an alert for an hour, for
+//   one count on a whole-number path that had sat still;
+// - one GPS going quiet told as twelve "switched source" warnings.
+
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const crests = require('../lib/watch/crest.cjs');
+const { narrate } = require('../lib/watch/narrate.cjs');
+const { plainFinding } = require('../lib/watch/plain.cjs');
+const { createWatchEngine, normalizeWatchConfig } = require('../lib/watch/engine.cjs');
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const T0 = Date.parse('2026-06-01T08:00:00Z');
+
+function noise(seed = 1) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state / 0xffffffff) * 2 - 1;
+  };
+}
+
+function run(engine, from, to, stepMs, sample, each) {
+  let nextTick = from;
+  for (let t = from; t < to; t += stepMs) {
+    for (const [path, value, source] of sample(t)) engine.ingest(path, value, t, source);
+    if (t >= nextTick) {
+      engine.tick(t);
+      if (each) each(t);
+      nextTick = t + 5 * SECOND;
+    }
+  }
+  engine.tick(to);
+  if (each) each(to);
+  return to;
+}
+
+function newEngine(overrides = {}) {
+  return createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20, ...overrides }), { now: T0 });
+}
+
+function told(info, open, now) {
+  const crest = crests.climb(crests.climb(undefined, 'shift', open, 1), 'shift', now, 2);
+  const evidence = crests.told(crest, 'shift', now);
+  return { text: narrate('shift', info, evidence), plain: plainFinding('shift', info, evidence) };
+}
+
+describe('a departure still where it went', () => {
+  const RSRQ = { path: 'networking.lte.rsrq' };
+  const opened = { value: -11, offset: -1.97, average: -11, baseline: -9.03, spread: 0.08, z: -24.2, delta: -1.97 };
+
+  it('is told as it is, at the strength of its height, when only its baseline crept toward it', () => {
+    const { text, plain } = told(RSRQ, opened, { value: -11, offset: -1.4, average: -11, baseline: -9.6, spread: 0.2, z: -7, delta: -1.4 });
+    assert.equal(text.message, '-11, usually -10 – far outside its normal range');
+    assert.equal(text.brief, 'reached -11, usually -10', 'the line of an incident that is over');
+    assert.doesNotMatch(plain.sentence, /reached/);
+  });
+
+  it('is told by its height once the reading itself has come back', () => {
+    const { text } = told(RSRQ, opened, { value: -9, offset: 0.4, average: -9.5, baseline: -9.4, spread: 0.2, z: 2, delta: 0.4 });
+    assert.match(text.message, /^-9(?:\.0)? now, after reaching -11(?:\.0)?; usually -9\.4 – far outside its normal range at its height/);
+  });
+
+  it('measures a heading coming back across north the short way round', () => {
+    const DEG = Math.PI / 180;
+    const heading = { path: 'navigation.headingTrue', units: 'rad' };
+    // Out to 10° from a usual 350°, back to 352°: 18° of the 20° undone.
+    const { text } = told(
+      heading,
+      { value: 10 * DEG, offset: 20 * DEG, average: 370 * DEG, baseline: 350 * DEG, spread: 1 * DEG, z: 20, delta: 20 * DEG, angle: true },
+      { value: 352 * DEG, offset: 2 * DEG, average: 352 * DEG, baseline: 350 * DEG, spread: 1 * DEG, z: 2, delta: 2 * DEG, angle: true }
+    );
+    assert.match(text.message, /^352 ° now, after reaching 10 °/);
+  });
+});
+
+describe('a burst only the average caught', () => {
+  it('is told by the average it reached, not by a reading that was already back', () => {
+    const info = { path: 'networking.edgeLink.arabella.retransmitRate' };
+    const { text, plain } = told(
+      info,
+      { value: 0, offset: -0.0043, average: 0.962, baseline: 0.0043, spread: 0.0107, z: 7.18, delta: 0.958 },
+      { value: 0, offset: -0.004, average: 0.2, baseline: 0.004, spread: 0.0107, z: 1.5, delta: 0.196 }
+    );
+    assert.match(text.message, /^0\.00 now, after reaching 0\.96 on average; usually 0\.00/);
+    assert.equal(text.brief, 'reached 0.96 on average, usually 0.00');
+    assert.match(plain.sentence, /^It reached 0\.96\d* on average; /);
+  });
+});
+
+describe('a whole-number path that sat still', () => {
+  it('is not far outside for one count', () => {
+    const engine = newEngine();
+    const path = 'networking.lte.rsrq';
+    let t = run(engine, T0, T0 + 60 * MINUTE, 2 * SECOND, () => [[path, -10]]);
+    t = run(engine, t, t + 10 * MINUTE, 2 * SECOND, () => [[path, -9]]);
+    assert.deepEqual(engine.status().activeFindings.filter((item) => item.path === path), []);
+    // A real fall is still one.
+    run(engine, t, t + 2 * MINUTE, 2 * SECOND, () => [[path, -20]]);
+    assert.ok(engine.status().activeFindings.some((item) => item.path === path && item.detector === 'shift'));
+  });
+});
+
+describe('a source whose readings all switched at once', () => {
+  const gnss = [
+    'navigation.courseOverGroundTrue',
+    'navigation.speedOverGround',
+    'navigation.headingTrue',
+    'navigation.gnss.satellites',
+    'navigation.gnss.horizontalDilution'
+  ];
+
+  function feed(rand, primary) {
+    return () =>
+      gnss.flatMap((path, index) => [
+        ...(primary ? [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']] : []),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ]);
+  }
+
+  it('is one finding for the source, not one for each reading', () => {
+    const engine = newEngine();
+    const rand = noise(41);
+    const notified = new Set();
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    t = run(engine, t, t + 2 * MINUTE, SECOND, feed(rand, false), () => {
+      for (const [key, state] of engine.notificationStates()) if (state.state !== 'normal') notified.add(key);
+    });
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.equal(found.length, 1, JSON.stringify(found.map((item) => item.title)));
+    assert.equal(found[0].title, 'SatHead.GN went quiet');
+    assert.match(found[0].message, /^5 of its readings switched to Arabella AIS\.GN: /);
+    assert.deepEqual([...notified], ['switched.SatHead_GN']);
+    // Over once their switches are old news, all together.
+    run(engine, t, t + 12 * MINUTE, SECOND, feed(rand, false));
+    assert.deepEqual(engine.status().activeFindings.filter((item) => item.detector === 'failover'), []);
+  });
+
+  it('still tells a single reading that switched as its own', () => {
+    const engine = newEngine();
+    const rand = noise(42);
+    const path = gnss[0];
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, () => [[path, 1 + 0.01 * rand(), 'SatHead.GN'], [path, 1 + 0.01 * rand(), 'Arabella AIS.GN']]);
+    run(engine, t, t + MINUTE, SECOND, () => [[path, 1 + 0.01 * rand(), 'Arabella AIS.GN']]);
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.equal(found.length, 1);
+    assert.match(found[0].title, /switched source$/);
+  });
+});
