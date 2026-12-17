@@ -391,7 +391,10 @@ a calibration offset look like noise, or a step at every switch.
   one finding (`switched:<source>`) that names them - *SatHead.GN went quiet:
   12 of its readings switched to Arabella AIS.GN and Arabella GNSS.GN:
   Course over ground true, …* - with their own switches folded in. Once open
-  it keeps them all until the last switch is old news.
+  it keeps them all until the last switch is old news. A path already told
+  alone closes into it, saying so, not as *back to normal*; a path still in
+  its own start-up hold after a restart is not counted until the hold is
+  over. It is muted as `source.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500

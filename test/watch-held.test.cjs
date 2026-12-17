@@ -145,6 +145,62 @@ describe('a source whose readings all switched at once', () => {
     assert.deepEqual(engine.status().activeFindings.filter((item) => item.detector === 'failover'), []);
   });
 
+  it('is muted as the source it is told as (review of c120d64)', () => {
+    const engine = newEngine();
+    const rand = noise(43);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    engine.mute('source.SatHead.GN', t + 60 * MINUTE, t);
+    run(engine, t, t + 2 * MINUTE, SECOND, feed(rand, false));
+    assert.deepEqual(engine.status().activeFindings.filter((item) => item.detector === 'failover'), [], 'neither the source nor its readings one by one');
+  });
+
+  it('closes a reading told alone a moment before the rest into the source, not as back to normal (review of c120d64)', () => {
+    const engine = newEngine();
+    const rand = noise(44);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    // Two readings lose the primary first, the rest half a minute later.
+    const early = gnss.slice(0, 2);
+    t = run(engine, t, t + 30 * SECOND, SECOND, () =>
+      gnss.flatMap((path, index) => [
+        ...(early.includes(path) ? [] : [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ])
+    );
+    assert.equal(engine.status().activeFindings.filter((item) => item.detector === 'failover').length, 2, 'told alone at first');
+    run(engine, t, t + MINUTE, SECOND, feed(rand, false));
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.deepEqual(found.map((item) => item.title), ['SatHead.GN went quiet']);
+    for (const path of early) assert.match(engine.farewellFor(path) || '', /told with the rest as "SatHead\.GN went quiet"$/);
+  });
+
+  it('waits out its readings’ own start-up hold after a restart (review of c120d64)', () => {
+    // Watched paths, whose sources are kept over a restart (the GNSS ones
+    // above are rebuilt from live fixes).
+    const battery = ['house.voltage', 'house.current', 'house.temperature', 'start.voltage', 'start.current'].map((name) => `electrical.batteries.${name}`);
+    const both = (rand, primary) => () =>
+      battery.flatMap((path, index) => [...(primary ? [[path, 10 + index + 0.01 * rand(), 'bmv']] : []), [path, 10 + index + 0.01 * rand(), 'shunt']]);
+    const engine = newEngine();
+    const rand = noise(45);
+    const t = run(engine, T0, T0 + 30 * MINUTE, SECOND, both(rand, true));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    // The bmv takes a quarter of an hour to come back after a restart; the
+    // shunt a second, which keeps the start-up of the rest short.
+    saved.restarts = {
+      sources: {
+        bmv: { reacquire: Array(8).fill(15 * MINUTE), detour: [] },
+        shunt: { reacquire: Array(8).fill(SECOND), detour: [] }
+      }
+    };
+    const later = t + MINUTE;
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+    assert.equal(restarted.importState(saved, later), true);
+    const told = new Set();
+    run(restarted, later, later + 12 * MINUTE, SECOND, both(rand, false), () => {
+      for (const item of restarted.status().activeFindings) if (item.detector === 'failover') told.add(item.title);
+    });
+    assert.deepEqual([...told], [], 'still coming back, as far as its readings know');
+  });
+
   it('still tells a single reading that switched as its own', () => {
     const engine = newEngine();
     const rand = noise(42);
