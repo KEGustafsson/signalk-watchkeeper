@@ -275,6 +275,28 @@ describe('watch service', () => {
 });
 
 describe('watch service: review fixes', () => {
+  it('sends another finding on the same notification at once, not as a refresh a minute later (review of eb40da4)', () => {
+    const { createWatchEngine } = require('../lib/watch/engine.cjs');
+    const host = createHost();
+    const clock = { t: Date.parse('2026-06-01T08:00:00Z') };
+    // The engine as it is, but for what it shows on one notification.
+    let shown = new Map();
+    const service = createWatchService(host, {
+      now: () => clock.t,
+      createEngine: (config, options) => ({ ...createWatchEngine(config, options), notificationStates: () => shown })
+    });
+    service.start({ watchEnabled: true, watchLearningMinutes: 10 });
+    const notice = (openedAt) => ({ state: 'warn', title: 'bmv went quiet', message: 'bmv went quiet: 3 of its readings switched to shunt', openedAt, findingKey: 'switched:bmv' });
+    shown = new Map([['switched.bmv', notice(clock.t)]]);
+    service.tick();
+    // The old one closed and a new one opened in one tick, same words.
+    clock.t += 10 * SECOND;
+    shown = new Map([['switched.bmv', notice(clock.t)]]);
+    service.tick();
+    assert.equal(notificationsFor(host, 'notifications.watchkeeper.switched.bmv').length, 2);
+    service.stop();
+  });
+
   it('retries a notification the server refused, instead of recording it as sent', () => {
     const host = createHost();
     let refuse = true;

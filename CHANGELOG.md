@@ -10,6 +10,26 @@ this project uses [semantic versioning](https://semver.org/).
 The quiet that is not news is no longer reported, and what is news is told
 once.
 
+- **A source going quiet is one finding**: the boat's SatHead GPS went
+  quiet and its twelve readings switching to the backup were twelve
+  *switched source* warnings. Three or more paths switching away from one
+  source are now one, *SatHead.GN went quiet: 12 of its readings switched
+  to …*, one notification `switched.<source>`. Muting it with
+  `source.<source>` mutes that source alone, as `device.<source>` now
+  mutes one device, not every other whose name starts the same, nor a
+  reading's path. Readings with no `$source` are not taken for one
+  source going quiet.
+- **A departure still where it went is told as it is**: *LTE rsrq -11 now,
+  after reaching -11* - a reading that stayed put while its baseline crept
+  toward it - now reads *-11, usually -10 – far outside its normal range*.
+  A burst only the few seconds' average caught is told by that average
+  (*after reaching 0.96 on average*), not by a reading already back
+  (*0.00 now, after reaching 0.00*).
+- **One count is not far outside**: a whole-number path that had sat still
+  had no learned step, and a floor of 5 % of its value; *LTE rsrq -9.0,
+  usually -9.9 – far outside* was an alert for an hour. It counts in ones
+  until a step is learned.
+
 - **Paths that report on change**: a path that never repeats a value where a
   sender on a clock would have, and whose readings come unevenly, is taken as
   writing only when its value changes - the server's

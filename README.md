@@ -37,7 +37,8 @@ receivers do not corroborate.
 - **Told as it was.** An alert that has eased is told by how far it went
   (*72 now, after reaching 573*), not by its fading tail. A silence is told
   from the last reading ever heard, across restarts, and a link that keeps
-  dropping in and out is one alert that says so, not one for every drop.
+  dropping in and out is one alert that says so, not one for every drop; a
+  source whose readings all switch to a backup is one alert for the source.
 - **Its own yardsticks.** A sensor is stuck when it holds a value far longer
   than it ever normally does in that operating state; a counter shows itself
   by its resets and is watched by how fast it counts.

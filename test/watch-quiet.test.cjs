@@ -265,6 +265,26 @@ describe('watch: a device going quiet', () => {
     assert.equal(finding.since, heardFrom - SECOND, 'quiet since its status line stopped, not since its readings did');
   });
 
+  it('mutes the one device named, not another whose name starts the same (review of fc477e6)', () => {
+    const engine = newEngine();
+    const rand = uniform(24);
+    const hh = Array.from({ length: 6 }, (_, index) => `sensors.headingHold.p${index}`);
+    const aux = Array.from({ length: 6 }, (_, index) => `sensors.headingHoldAux.p${index}`);
+    const rest = Array.from({ length: 24 }, (_, index) => `environment.inside.t${index}.temperature`);
+    const sample = (talking) => () => [
+      ...(talking ? hh.map((path) => [path, 10 + rand(), 'hh']) : []),
+      ...(talking ? aux.map((path) => [path, 10 + rand(), 'hh.aux']) : []),
+      ...rest.map((path, index) => [path, 290 + rand(), `ruuvi.${index}`])
+    ];
+    let t = run(engine, T0, T0 + HOUR, SECOND, sample(true));
+    engine.mute('device.hh', t + HOUR, t);
+    run(engine, t, t + 5 * MINUTE, SECOND, sample(false));
+    assert.deepEqual(
+      engine.status().activeFindings.filter((item) => item.detector === 'device').map((item) => item.path),
+      ['device.hh.aux']
+    );
+  });
+
   it('reports the readings that stop while the device still talks as their own', () => {
     const engine = newEngine();
     const rand = uniform(10);
@@ -302,6 +322,27 @@ describe('watch: a path its plugin renamed', () => {
     // It closed saying where it went, not "back to normal".
     assert.match(farewell || '', /published as sensors\.Arabella_main_charge_C6_06_F4_36_0A_7C\.RSSI now/);
     assert.ok(engine.status().incidents[0].findings.every((entry) => entry.clearedAt !== undefined));
+  });
+
+  it('says where it went for the warning the server shows, though another closed with it (review of e221dc9)', () => {
+    const engine = newEngine();
+    const rand = uniform(12);
+    const before = 'sensors.Arabella_main_charge-C6-06-F4-36-0A-7C.RSSI';
+    const after = 'sensors.Arabella_main_charge_C6_06_F4_36_0A_7C.RSSI';
+    const other = ['electrical.batteries.house.voltage', 12.8, 'vedirect.0'];
+    let t = run(engine, T0, T0 + HOUR, 10 * SECOND, () => [[before, -70 - Math.round(5 * rand()), 'Arabella main charge'], other]);
+    // Far stronger than usual - an alert - and then quiet: a dropout too,
+    // under the alert on the same notification.
+    t = run(engine, t, t + 10 * MINUTE, 10 * SECOND, () => [[before, -40 - Math.round(5 * rand()), 'Arabella main charge'], other]);
+    t = run(engine, t, t + 5 * MINUTE, 10 * SECOND, () => [other]);
+    const shown = engine.notificationStates().get(before);
+    assert.equal(shown.findingKey, `shift:${before}`);
+    assert.equal(engine.status().activeFindings.filter((item) => item.path === before).length, 2);
+    let farewell;
+    run(engine, t, t + 10 * MINUTE, 10 * SECOND, () => [[after, -40 - Math.round(5 * rand()), 'Arabella main charge'], other], () => {
+      if (farewell === undefined && !engine.notificationStates().has(before)) farewell = engine.farewellFor(before, shown.openedAt, shown.findingKey) || '';
+    });
+    assert.match(farewell, /higher than usual: it is published as sensors\.Arabella_main_charge_C6_06_F4_36_0A_7C\.RSSI now/);
   });
 
   it('is never reported when the new name is heard before the old one is missed', () => {

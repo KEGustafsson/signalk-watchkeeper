@@ -204,7 +204,7 @@ Each watched path keeps a small, serialisable state object
 | Update interval | Moving average of the time between accepted samples. A gap long enough to be a dropout (`max(30 s, 10 × usual interval)`) is an outage. One that follows regular samples is left out of the interval, so one hour of silence does not stretch a 30 s sensor's interval past the regularity limit and hide its next outage, and a sensor that fails again and again has every outage reported. Long gaps one right after another - a sender that reports on change, or goes quiet at night - are its rhythm and count, each up to that limit, so it is not reported at every gap of the night. The interval it was regular at is the one it is judged by afterward: it is updated only while the interval is still a regular path's (a minute at most), so later long gaps do not carry it up, and one short gap after the rise - a second reading a second after a long gap - does not copy the raised interval into it. A path that was regular before such a run stays watched, while the run is unconfirmed and once it is a confirmed slower rate (eight long gaps of about one size, below), but only for a silence of an hour or more, 1.5 times the longest gap it has come back from, or ten times its interval (a day at most), whichever is longest: one that reported every 10 s, then every three hours, and then stopped is reported a day after its last sample (ten intervals would be 30 hours; a silence longer than a day is an outage, never a rhythm). A gap of up to a day that ended while the interval was already raised is the sender's rhythm (its evenings and its nights) and is kept, also across a regular day, so a sender that reports every 10 s by day, every few minutes in the evening and not at all at night is reported on its first night only. A gap that ended while the interval was still regular, or one longer than a day however slow the path was, is an outage: it counts as two hours at most, and only until the path settles regular again, so two days unplugged - also of a slow sensor - do not make a later death wait three days: a sensor whose gaps grew and that then went silent for good is still reported, and one that reports on change, at night up to two hours apart, is not reported at each of its gaps. A save from before the two were kept apart drops the longest gap of a path that has settled regular, whatever its length (it may have been an outage, which the path would have forgotten when it settled); a nightly silence dropped with it is learned again on the next night. A longest gap of more than a day in any save is taken as an outage (two hours, until the path settles). Such a raised path, like one with a learned cycle, does not count toward the data feed's steady paths until its dropout is active, so a gateway that takes down six steady paths and eight raised ones is one silent feed. Eight long gaps in a row, each within half of the run's mean, are taken as the new interval at once. So is a repeating cycle: eight outages of about one size, each after a burst of at most 30 samples - a pair of readings every five minutes - make the cycle's mean gap the interval. A path that has settled (more than 30 regular gaps in a row) needs 24 such outages: until then they are a sensor failing, however regular, and each is reported. Once a cycle is learned, the dropout limit is at least twice its longest outage, whatever the mean gap: a burst sender (ten readings a second apart, then five minutes quiet) is not reported at each quiet spell, and a sensor that fails in a rhythm and then dies is reported (a dismissal lengthens that limit too). A settled regular stretch - more than 30 gaps in a row short enough for a regular path - clears the learned cycle, and so does a plain slower rate (eight long gaps in a row); a slow cycle's own five-minute gaps never do. A restart gives a saved settled path a cycle limit back only if its outages were silences well beyond its interval (more than 1.5 times it), not a sensor that merely slowed down. While it reports, such a path does not count toward the data feed's steady paths; once its dropout is active it counts, regular and silent, so a gateway taking it down with the rest is one silent feed |
 | Baseline mean and spread | Exponentially weighted, half-life **30 min**, time-based so "30 minutes" means 30 minutes at any update rate. While a path is learning, the weight is at least `1/n`, so the first minutes are a plain average |
 | Fast average | Exponentially weighted, half-life **8 s**, used to compare against the baseline. A one-sample spike barely moves it |
-| Sensor resolution | The smallest non-zero step seen three times (within 10 %) among the last 8 steps, where a step that goes straight back the way the one before it came counts once with it. The noise floor is at least twice it, but no more than the coarsest real senders of the unit allow (16 kPa for pressure, ten times the unit's floor otherwise, so 0.05 for a tank: one eighth step stays quiet and full to empty is still reported; 5 % of the value without a unit, but never less than two counts on a whole-number path). A single step, or a glitch out and straight back followed by a real drop of the same size, is not evidence of resolution: a tank that sat at 80 % and dropped to 20 % would otherwise have learned a 60-point resolution and hidden its own drop |
+| Sensor resolution | The smallest non-zero step seen three times (within 10 %) among the last 8 steps, where a step that goes straight back the way the one before it came counts once with it. The noise floor is at least twice it, but no more than the coarsest real senders of the unit allow (16 kPa for pressure, ten times the unit's floor otherwise, so 0.05 for a tank: one eighth step stays quiet and full to empty is still reported; 5 % of the value without a unit, but never less than two counts on a whole-number path, and one count before any step of it has been seen: a signal quality that sat at −10 for hours and then read −9 has moved by one count). A single step, or a glitch out and straight back followed by a real drop of the same size, is not evidence of resolution: a tank that sat at 80 % and dropped to 20 % would otherwise have learned a 60-point resolution and hidden its own drop |
 | Transitions | Counted per minute, so a switch cycling every second is counted exactly. "The last hour" is the minute buckets that start inside it — 59 to 60 minutes, never more |
 | How long it holds a value | Time spent in runs of one value, by run length in powers of two of a second, per operating state, fading with a 7-day half-life, for the frozen check. A run that a silence interrupted, or that spans an operating-state change, is not learned |
 | Habits | The departures it made and came back from on its own, for the level and cycling checks (see [Habits](#habits)) |
@@ -293,7 +293,7 @@ floor), which decides whether the path is departing at all.
 | **Counting unusually fast** (`rate`) | A counter, after a day of its pace, counts at least 4 times faster over the last 10 minutes than the fastest it counted in any 10 minutes over the past 7 days, and by at least 10 steps of its resolution. Rates go into the record only after two windows without a surge, so the build-up of one does not raise the bar it is judged by. A surge that lasts an hour is the counter's pace now and is learned. A counter that has not counted at all all week (a record of zero, as opposed to no record yet) surges at 10 steps of its resolution in 10 minutes (one step for a whole-number count without a learned resolution), and clears below half that. Clears below twice the record | `alert` at 10 times, else `warn` | 2 min / 5 min |
 | **Heading for a limit** (`forecast`) | A linear trend (R² ≥ 0.6) reaches a limit within its horizon (see below) | `warn` | 2 min / 5 min |
 | **Sources disagree** (`disagree`) | See [Redundant sources](#redundant-sources) | `alert` at `zAlert` | 30 s / 60 s |
-| **Switched source** (`failover`) | See [Redundant sources](#redundant-sources). Held 10 minutes | `warn` | immediate |
+| **Switched source** (`failover`) | See [Redundant sources](#redundant-sources). Held 10 minutes; three or more paths switching away from one source are one finding for the source | `warn` | immediate |
 | **GNSS** (`gnss.*`) | See [GNSS integrity](#gnss-integrity) | `alert` when two indicators are active at once | per indicator |
 | **Your watch** (`rule`) | See [Your own watches](#your-own-watches-rules) | as written | your duration (min 5 s) / 30 s |
 
@@ -383,10 +383,49 @@ a calibration offset look like noise, or a step at every switch.
   Up to 16 pairs per path; when full, the least recently compared pair of a
   former primary makes room, so the current primary's pairs are always
   learned.
-- **Failover**: when the primary has been silent for `max(10 s, 5 × interval)`,
-  the next source becomes primary. If the old primary was established (30+
-  samples), that is reported, because the path kept updating and a dropout
-  check would never see it.
+- **Failover**: when the primary has been silent for `max(10 s, 5 ×
+  interval)`, the next source becomes primary. If the old primary was
+  established (30+ samples), that is reported, because the path kept updating
+  and a dropout check would never see it. Three or more paths switching away
+  from the same source within the 10 minutes a switch is told are that source
+  going quiet, one finding (`switched:<source>`) that names them - *SatHead.GN
+  went quiet: 12 of its readings switched to Arabella AIS.GN and Arabella
+  GNSS.GN: Course over ground true, …* - with their own switches folded in,
+  and one notification, `notifications.watchkeeper.switched.<source>` (a name
+  with characters a key cannot hold gets them as `_` and a seven-character
+  hash of the name, so `n2k.1` and `n2k_1` stay two; so does a name that
+  already ends that way). Once taken up it keeps the switches it took until
+  the last is old news, muted or not, and takes in a path that switches
+  meanwhile (by when it switched, not when it was seen, and in the order they
+  switched, so one it takes in lasts it longer for the next); a switch after
+  the last it took is old news is a path's own again, and three such are a new
+  finding for the source. What it took is saved with when each switched, so
+  after a restart a switch made while it lasted continues it - open or muted,
+  with the readings it took before - and a later one does not. A path already
+  told alone closes into it, saying so - or that it is muted with its source,
+  while the source is muted; or, told alone of an earlier switch from another
+  source, that this one went quiet too since - not as *back to normal*. A path
+  still in its own start-up hold after a restart is not counted until the hold
+  is over, even by a source already told, though a switch it made while the
+  source's finding lasted - or in the same tick as the three that start it -
+  keeps that finding going, and is saved with it, and is counted once the hold
+  is over if the source's finding lasts till then - even with nothing switched
+  since a restart, or while the source is muted (unmuted, it is told with it)
+  - and a path it counted that switches from it again in its hold lasts it by
+  that newer switch, counted when the hold is over - though not past the
+  finding's own end: a switch that is old news before its path's hold is over
+  would not be told alone either; the source does not wait on top of its
+  paths. Its paths switching on from the backup to a third source do not end
+  it before its last switch is old news, nor does a reading whose path reads
+  as its subject being renamed. Paths with no `$source` share one name
+  (`default`), not one device: they are not grouped. A source whose name a
+  mute cannot name as it is - too long (over 200 characters with `source.`),
+  ending in a space (a mute is trimmed) or with a `*` (a mute reads it as a
+  pattern) - is not grouped: its readings are told, and muted, one by one. It
+  is muted as `source.<source>`, which mutes that source only: not
+  `source.<source>.<more>`, another source whose name starts the same (a
+  wildcard still can), and no reading's path but one of exactly that name. A
+  device is muted the same way, as `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
@@ -580,7 +619,13 @@ its height with where it is now beside it - *72 now, after reaching
 573; usually 45 – far outside its normal range at its height* - and a
 habit is compared with the height, not with the tail; it is
 told so in the ticks it waits to clear too, so a reading that drops straight
-back closes with its height. Its short form for a
+back closes with its height. Its height is named by its most extreme
+reading on that side; a burst only the few seconds' average caught, its
+readings already back, by that average (*0.00 now, after reaching 0.96 on
+average*). A reading that has not itself come back - eased only because its
+baseline crept toward it during a long departure - is told as it is, at the
+strength of its height (*-11, usually -10 – far outside its normal range*),
+not as *-11 now, after reaching -11*. Its short form for a
 line about an incident that is over (`brief`) is *reached 573, usually
 45*. A departure no bigger than its usual ones is reported only for
 lasting longer than they do, and says so (*this one is no bigger than
@@ -761,14 +806,22 @@ says how long the data has been missing.
 - States are `warn` or `alert`, never `alarm` or `emergency`, which belong to
   real alarm sources.
 - `sound` is added for `alert` when `watchSound` is on.
-- A state change is published at once. A message whose numbers merely
-  refreshed is republished at most once a minute.
+- A state change is published at once, and so is another finding taking
+  over the notification (one closed and another opened in the same tick). A
+  message whose numbers merely refreshed is republished at most once a
+  minute.
 - What was sent is recorded only once the server accepts the batch. A
   refused batch is retried on the next tick, so a warning or its clearance is
   never lost.
 - A cleared finding publishes `normal` with "Back to normal: …" - or, when
-  it closed because the condition has stood for a day or the path was
-  renamed, with what happened instead.
+  it closed because the condition has stood for a day, the path was renamed
+  or its source's finding took it over, with what happened instead. Each
+  finding on a notification keeps its own, and it is said only of the
+  finding it was about (by its key and when it opened): if the server still
+  shows another warning on the same notification (it refused the later
+  one), that closes as "Back to normal: …" - as a reading does whose source's
+  finding - that one, not a later one of the same source - was over before
+  the server took its clearance.
 - Stopping the plugin clears every watch notification.
 
 **Mutes** (`POST /watch/mute`, or **Mute 1 h** in the panel) suppress a path or
@@ -1431,14 +1484,18 @@ rather than leave it running.
 
 ## Persistence
 
-The learned state is saved to `watch-state.json` in the plugin's data directory
-every 5 minutes and when the plugin stops. It is written to a temporary file
-and renamed, so a crash cannot leave half a file. The saved state includes each
-path's baseline, series, discrete states, per-state baselines and source
-statistics, plus recent incidents, the finding log for the report, operator
-feedback, mutes, the current operating states, each source's last
-heartbeat (`sourcesHeard`), and the crest of each finding in an incident
-that has one (`shift`, `cycling`, `disagree` and `rate`).
+The learned state is saved to `watch-state.json` in the plugin's data
+directory every 5 minutes, and tried when the plugin stops - Signal K may exit
+before that one is written, and the last 5-minute save is then the one
+restored. It is written to a temporary file and renamed, so a crash cannot
+leave half a file. The saved state includes each path's baseline, series,
+discrete states, per-state baselines and source statistics, plus recent
+incidents, the finding log for the report, operator feedback, mutes, the
+current operating states, each source's last heartbeat (`sourcesHeard`), the
+switches each source's finding took while it lasts, with when each switched
+(`switchedSources`; a time after the restart, the clock set back since, is
+taken as the restart), and the crest of each finding in an incident that has
+one (`shift`, `cycling`, `disagree` and `rate`).
 
 On start, a saved state younger than 14 days is restored. Every path's
 last-seen time is reset to now, so the gap while the plugin was down is not
