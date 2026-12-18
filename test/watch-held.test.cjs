@@ -527,7 +527,7 @@ describe('a source whose readings all switched at once', () => {
     const sample = (rand, quiet) => () =>
       battery.flatMap((path, index) => [...(quiet.includes(path) ? [] : [[path, 10 + index + 0.01 * rand(), 'bmv']]), [path, 10 + index + 0.01 * rand(), 'shunt']]);
     // Three readings lose the bmv; two minutes later the watch restarts.
-    function restartAfterThree(seed, { mute = false, settles } = {}) {
+    function restartAfterThree(seed, { mute = false, settles, settleMs = 5 * MINUTE } = {}) {
       const engine = newEngine();
       const rand = noise(seed);
       let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(rand, []));
@@ -535,7 +535,7 @@ describe('a source whose readings all switched at once', () => {
       if (mute) engine.mute('source.bmv', t + 2 * HOUR, t);
       const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
       saved.restarts = { sources: { bmv: { reacquire: Array(8).fill(SECOND), detour: [] }, shunt: { reacquire: Array(8).fill(SECOND), detour: [] } } };
-      if (settles) for (const item of saved.paths) if (settles.includes(item.path)) item.restartSettles = Array(8).fill(5 * MINUTE);
+      if (settles) for (const item of saved.paths) if (settles.includes(item.path)) item.restartSettles = Array(8).fill(settleMs);
       const later = t + MINUTE;
       const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
       assert.equal(restarted.importState(saved, later), true);
@@ -594,6 +594,23 @@ describe('a source whose readings all switched at once', () => {
       assert.deepEqual([...told], ['bmv went quiet']);
     });
 
+    it('lets one held-back switch last the finding for the next seen in the same tick (review of 15d1173)', () => {
+      const [fourth, fifth] = battery.slice(3);
+      const { restarted, rand, later } = restartAfterThree(64, { settles: [fourth, fifth], settleMs: 10 * MINUTE });
+      const lasts = Math.max(...restarted.exportState(later).switchedSources[0][1].map((item) => item.at)) + 10 * MINUTE;
+      run(restarted, later, lasts - 30 * SECOND, SECOND, sample(rand, first));
+      // No tick between: the fourth loses the bmv before the last switch it
+      // took is old news, the fifth just after - while the fourth's is not.
+      for (let at = lasts - 29 * SECOND; at < lasts + 40 * SECOND; at += SECOND) {
+        const quiet = [...first, ...(at >= lasts - 20 * SECOND ? [fourth] : []), ...(at >= lasts - 5 * SECOND ? [fifth] : [])];
+        for (const [path, value, source] of sample(rand, quiet)()) restarted.ingest(path, value, at, source);
+      }
+      restarted.tick(lasts + 40 * SECOND);
+      const [[from, held]] = restarted.exportState(lasts + 40 * SECOND).switchedSources;
+      assert.equal(from, 'bmv');
+      assert.deepEqual(held.filter((item) => item.waiting).map((item) => item.path).sort(), [fifth, fourth].sort());
+    });
+
     it('does not count a reading in its own start-up hold until the hold is over', () => {
       const fourth = battery[3];
       const { restarted, rand, later } = restartAfterThree(62, { settles: [fourth] });
@@ -606,6 +623,58 @@ describe('a source whose readings all switched at once', () => {
       assert.deepEqual(found.map((item) => item.title), ['bmv went quiet']);
       assert.match(found[0].message, /^4 of its readings/);
     });
+  });
+
+  it('does not take readings with no source named as one source (review of 15d1173)', () => {
+    const engine = newEngine();
+    const rand = noise(45);
+    const sample = (primary) => () =>
+      gnss.flatMap((path, index) => [...(primary ? [[path, 1 + index + 0.01 * rand(), undefined]] : []), [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']]);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(true));
+    t = run(engine, t, t + 2 * MINUTE, SECOND, sample(false));
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.equal(found.length, gnss.length, JSON.stringify(found.map((item) => item.title)));
+    assert.ok(found.every((item) => / switched source$/.test(item.title)));
+  });
+
+  it('saves every source it took switches from, however many (review of 15d1173)', () => {
+    const engine = newEngine();
+    const rand = noise(46);
+    const t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    saved.switchedSources = Array.from({ length: 2500 }, (_, index) => [`gps${index}`, [{ path: `navigation.gps${index}.speed`, to: 'backup', at: t - MINUTE, name: 'speed' }]]);
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: t });
+    assert.equal(restarted.importState(saved, t), true);
+    restarted.tick(t + SECOND);
+    assert.equal(restarted.exportState(t + SECOND).switchedSources.length, 2500);
+  });
+
+  it('closes into the source only the warning it was said of (review of 15d1173)', () => {
+    const engine = newEngine();
+    const rand = noise(47);
+    const path = gnss[0];
+    // The first reading has the chartplotter too, ahead of SatHead.GN.
+    const sample = (plotter, quiet) => () =>
+      gnss.flatMap((name, index) => [
+        ...(plotter && name === path ? [[name, 1 + index + 0.01 * rand(), 'chartplotter']] : []),
+        ...(quiet.includes(name) ? [] : [[name, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [name, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ]);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(true, []));
+    // The chartplotter goes quiet: this is the warning the server shows.
+    t = run(engine, t, t + MINUTE, SECOND, sample(false, []));
+    const shown = engine.notificationStates().get(path);
+    assert.match(shown.message, /chartplotter went quiet/);
+    // Old news, and then SatHead.GN goes quiet for it alone: a second
+    // warning on the same notification - say the server refused it.
+    t = run(engine, t, t + 12 * MINUTE, SECOND, sample(false, []));
+    t = run(engine, t, t + MINUTE, SECOND, sample(false, [path]));
+    const second = engine.notificationStates().get(path);
+    assert.match(second.message, /SatHead\.GN went quiet/);
+    // The rest switch: the second folds into the source.
+    run(engine, t, t + MINUTE, SECOND, sample(false, gnss));
+    assert.match(engine.farewellFor(path, second.openedAt) || '', /told with the rest as "SatHead\.GN went quiet"$/);
+    assert.equal(engine.farewellFor(path, shown.openedAt), undefined);
   });
 
   it('still tells a single reading that switched as its own', () => {

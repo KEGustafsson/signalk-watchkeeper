@@ -17,7 +17,8 @@ once.
   to …*, one notification `switched.<source>`. Muting it with
   `source.<source>` mutes that source alone, as `device.<source>` now
   mutes one device, not every other whose name starts the same, nor a
-  reading's path.
+  reading's path. Readings with no `$source` are not taken for one
+  source going quiet.
 - **A departure still where it went is told as it is**: *LTE rsrq -11 now,
   after reaching -11* - a reading that stayed put while its baseline crept
   toward it - now reads *-11, usually -10 – far outside its normal range*.
