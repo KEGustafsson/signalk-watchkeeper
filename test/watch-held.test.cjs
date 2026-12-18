@@ -449,6 +449,22 @@ describe('a source whose readings all switched at once', () => {
     assert.equal(row.muted, undefined);
   });
 
+  it('closes a reading told alone into a muted source as muted, not as told (review of b88d145)', () => {
+    const engine = newEngine();
+    const rand = noise(64);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    const early = gnss.slice(0, 2);
+    t = run(engine, t, t + 30 * SECOND, SECOND, () =>
+      gnss.flatMap((path, index) => [
+        ...(early.includes(path) ? [] : [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ])
+    );
+    engine.mute('source.SatHead.GN', t + HOUR, t);
+    run(engine, t, t + MINUTE, SECOND, feed(rand, false));
+    for (const path of early) assert.match(engine.farewellFor(path) || '', /: muted with its source, SatHead\.GN$/);
+  });
+
   it('still mutes a reading by its own exact path, even one under source. (review of 9b4844a)', () => {
     const engine = newEngine();
     const rand = noise(57);
@@ -546,6 +562,36 @@ describe('a source whose readings all switched at once', () => {
         for (const item of failovers(restarted)) told.add(item.title);
       });
       assert.deepEqual([...told], []);
+    });
+
+    it('keeps a switch still in its start-up hold over another restart (review of b88d145)', () => {
+      const fourth = battery[3];
+      const { restarted, rand, later } = restartAfterThree(63);
+      // The first restart: the fourth reading takes ten minutes to settle,
+      // and loses the bmv three minutes in.
+      const again = (engine, at) => {
+        const saved = JSON.parse(JSON.stringify(engine.exportState(at)));
+        saved.restarts = { sources: { bmv: { reacquire: Array(8).fill(SECOND), detour: [] }, shunt: { reacquire: Array(8).fill(SECOND), detour: [] } } };
+        for (const item of saved.paths) if (item.path === fourth) item.restartSettles = Array(8).fill(10 * MINUTE);
+        const next = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: at + MINUTE });
+        assert.equal(next.importState(saved, at + MINUTE), true);
+        return next;
+      };
+      const first = again(restarted, later);
+      const L = later + MINUTE;
+      let at = run(first, L, L + 3 * MINUTE, SECOND, sample(rand, battery.slice(0, 3)));
+      // Past the last counted switch's ten minutes; the fourth's is not.
+      at = run(first, at, L + 9 * MINUTE, SECOND, sample(rand, battery.slice(0, 4)));
+      assert.deepEqual(failovers(first).map((item) => item.title), ['bmv went quiet']);
+      const second = again(first, at);
+      const L2 = at + MINUTE;
+      // The fifth loses the bmv while the fourth's switch is still news.
+      at = run(second, L2, L2 + 2 * MINUTE + 10 * SECOND, SECOND, sample(rand, battery.slice(0, 4)));
+      const told = new Set();
+      run(second, at, at + MINUTE, SECOND, sample(rand, battery), () => {
+        for (const item of failovers(second)) told.add(item.title);
+      });
+      assert.deepEqual([...told], ['bmv went quiet']);
     });
 
     it('does not count a reading in its own start-up hold until the hold is over', () => {

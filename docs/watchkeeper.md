@@ -400,15 +400,17 @@ a calibration offset look like noise, or a step at every switch.
   a new finding for the source. What it took is saved with when each switched,
   so after a restart a switch made while it lasted continues it - open or
   muted, with the readings it took before - and a later one does not. A path
-  already told alone closes into it, saying so, not as *back to normal*. A
-  path still in its own start-up hold after a restart is not counted until the
-  hold is over, even by a source already told, and the source does not wait on
-  top of its paths. A source whose name is too long to mute (over 200
-  characters with `source.`) is not grouped: its readings are told, and muted,
-  one by one. It is muted as `source.<source>`, which mutes that source only:
-  not `source.<source>.<more>`, another source whose name starts the same (a
-  wildcard still can), and no reading's path but one of exactly that name. A
-  device is muted the same way, as `device.<source>`.
+  already told alone closes into it, saying so - or that it is muted with its
+  source, while the source is muted - not as *back to normal*. A path still in
+  its own start-up hold after a restart is not counted until the hold is over,
+  even by a source already told, though a switch it made while the source's
+  finding lasted keeps that finding going, and is saved with it; the source
+  does not wait on top of its paths. A source whose name is too long to mute
+  (over 200 characters with `source.`) is not grouped: its readings are told,
+  and muted, one by one. It is muted as `source.<source>`, which mutes that
+  source only: not `source.<source>.<more>`, another source whose name starts
+  the same (a wildcard still can), and no reading's path but one of exactly
+  that name. A device is muted the same way, as `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
