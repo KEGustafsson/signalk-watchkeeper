@@ -397,7 +397,9 @@ a calibration offset look like noise, or a step at every switch.
   switches it took until the last is old news, muted or not, and takes in
   a path that switches meanwhile (by when it switched, not when it was
   seen); a switch after the last it took is old news is a path's own
-  again, and three such are a new finding for the source. A source whose
+  again, and three such are a new finding for the source - after a
+  restart too, where only the readings it took resume what was open. A
+  source whose
   name is too long to mute (over 200 characters with `source.`) is not
   grouped: its readings are told, and muted, one by one. A path already told alone closes into it,
   saying so, not as *back to normal*; a path still in its own start-up
@@ -405,8 +407,8 @@ a calibration offset look like noise, or a step at every switch.
   source does not wait on top of its paths. It is muted as
   `source.<source>`, which mutes that source only: not
   `source.<source>.<more>`, another source whose name starts the same (a
-  wildcard still can), and no reading's path. A device is muted the same
-  way, as `device.<source>`.
+  wildcard still can), and no reading's path but one of exactly that name.
+  A device is muted the same way, as `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
