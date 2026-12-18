@@ -405,15 +405,18 @@ a calibration offset look like noise, or a step at every switch.
   with its source, while the source is muted - not as *back to normal*. A path
   still in its own start-up hold after a restart is not counted until the hold
   is over, even by a source already told, though a switch it made while the
-  source's finding lasted keeps that finding going, and is saved with it; the
-  source does not wait on top of its paths. Paths with no `$source` share one
-  name (`default`), not one device: they are not grouped. A source whose name
-  is too long to mute (over 200 characters with `source.`) is not grouped: its
-  readings are told, and muted, one by one. It is muted as `source.<source>`,
-  which mutes that source only: not `source.<source>.<more>`, another source
-  whose name starts the same (a wildcard still can), and no reading's path but
-  one of exactly that name. A device is muted the same way, as
-  `device.<source>`.
+  source's finding lasted - or in the same tick as the three that start it -
+  keeps that finding going, and is saved with it, and is counted once the hold
+  is over, even if the switch is old news by then; the source does not wait on
+  top of its paths. Its paths switching on from the backup to a third source
+  do not end it before its last switch is old news. Paths with no `$source`
+  share one name (`default`), not one device: they are not grouped. A source
+  whose name is too long to mute (over 200 characters with `source.`) is not
+  grouped: its readings are told, and muted, one by one. It is muted as
+  `source.<source>`, which mutes that source only: not
+  `source.<source>.<more>`, another source whose name starts the same (a
+  wildcard still can), and no reading's path but one of exactly that name. A
+  device is muted the same way, as `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
@@ -801,10 +804,12 @@ says how long the data has been missing.
   never lost.
 - A cleared finding publishes `normal` with "Back to normal: …" - or, when
   it closed because the condition has stood for a day, the path was renamed
-  or its source's finding took it over, with what happened instead. That is
-  said only of the warning it was about: if the server still shows an
-  earlier warning on the same notification (it refused the later one), it
-  closes as "Back to normal: …".
+  or its source's finding took it over, with what happened instead. Each
+  finding on a notification keeps its own, and it is said only of the
+  finding it was about (by its key and when it opened): if the server still
+  shows another warning on the same notification (it refused the later
+  one), that closes as "Back to normal: …" - as a reading does whose source's
+  finding was over before the server took its clearance.
 - Stopping the plugin clears every watch notification.
 
 **Mutes** (`POST /watch/mute`, or **Mute 1 h** in the panel) suppress a path or

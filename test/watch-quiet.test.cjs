@@ -324,6 +324,27 @@ describe('watch: a path its plugin renamed', () => {
     assert.ok(engine.status().incidents[0].findings.every((entry) => entry.clearedAt !== undefined));
   });
 
+  it('says where it went for the warning the server shows, though another closed with it (review of e221dc9)', () => {
+    const engine = newEngine();
+    const rand = uniform(12);
+    const before = 'sensors.Arabella_main_charge-C6-06-F4-36-0A-7C.RSSI';
+    const after = 'sensors.Arabella_main_charge_C6_06_F4_36_0A_7C.RSSI';
+    const other = ['electrical.batteries.house.voltage', 12.8, 'vedirect.0'];
+    let t = run(engine, T0, T0 + HOUR, 10 * SECOND, () => [[before, -70 - Math.round(5 * rand()), 'Arabella main charge'], other]);
+    // Far stronger than usual - an alert - and then quiet: a dropout too,
+    // under the alert on the same notification.
+    t = run(engine, t, t + 10 * MINUTE, 10 * SECOND, () => [[before, -40 - Math.round(5 * rand()), 'Arabella main charge'], other]);
+    t = run(engine, t, t + 5 * MINUTE, 10 * SECOND, () => [other]);
+    const shown = engine.notificationStates().get(before);
+    assert.equal(shown.findingKey, `shift:${before}`);
+    assert.equal(engine.status().activeFindings.filter((item) => item.path === before).length, 2);
+    let farewell;
+    run(engine, t, t + 10 * MINUTE, 10 * SECOND, () => [[after, -40 - Math.round(5 * rand()), 'Arabella main charge'], other], () => {
+      if (farewell === undefined && !engine.notificationStates().has(before)) farewell = engine.farewellFor(before, shown.openedAt, shown.findingKey) || '';
+    });
+    assert.match(farewell, /higher than usual: it is published as sensors\.Arabella_main_charge_C6_06_F4_36_0A_7C\.RSSI now/);
+  });
+
   it('is never reported when the new name is heard before the old one is missed', () => {
     const engine = newEngine();
     const rand = uniform(14);
