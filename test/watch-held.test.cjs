@@ -702,6 +702,25 @@ describe('a source whose readings all switched at once', () => {
       assert.match(found[0].message, /^4 of its readings/);
     });
 
+    it('keeps a counted reading\u2019s newer held-back switch, lasting it longer (review of d01468c)', () => {
+      const [one] = first;
+      const { restarted, rand, later } = restartAfterThree(69, { settles: [one], settleMs: 10 * MINUTE });
+      // The first reading, counted before the restart and in its own hold
+      // now, goes back to the bmv, and loses it again.
+      const own = (quiet) => () => battery.flatMap((path, index) => [
+        ...(quiet.includes(`${path}:bmv`) ? [] : [[path, 10 + index + 0.01 * rand(), 'bmv']]),
+        ...(quiet.includes(`${path}:shunt`) ? [] : [[path, 10 + index + 0.01 * rand(), 'shunt']])
+      ]);
+      const gone = first.slice(1).map((path) => `${path}:bmv`);
+      let at = run(restarted, later, later + 2 * MINUTE, SECOND, own([...gone, `${one}:shunt`]));
+      at = run(restarted, at, at + MINUTE, SECOND, own([...gone, `${one}:bmv`]));
+      const held = restarted.exportState(at).switchedSources[0][1].find((item) => item.path === one);
+      assert.ok(held.later && held.later.at > held.at, JSON.stringify(held));
+      // Past the ten minutes of the switches it counted, not of the newer.
+      run(restarted, at, held.at + 10 * MINUTE + MINUTE, SECOND, own([...gone, `${one}:bmv`]));
+      assert.deepEqual(failovers(restarted).map((item) => item.title), ['bmv went quiet']);
+    });
+
     it('does not count a reading in its own start-up hold until the hold is over', () => {
       const fourth = battery[3];
       const { restarted, rand, later } = restartAfterThree(62, { settles: [fourth] });
@@ -863,6 +882,26 @@ describe('a source whose readings all switched at once', () => {
     run(engine, t, t + 3 * MINUTE, SECOND, sample(true, 'source.SatHead_GN'));
     assert.deepEqual(engine.inventory(t + 3 * MINUTE).renamed.map((item) => [item.from, item.to]), [[odd, 'source.SatHead_GN']]);
     assert.equal(group() && group().openedAt, opened);
+  });
+
+  it('does not say a reading\u2019s earlier switch, from another source, was told with it (review of d01468c)', () => {
+    const engine = newEngine();
+    const rand = noise(53);
+    const path = gnss[0];
+    const sample = (plotter, quiet) => () =>
+      gnss.flatMap((name, index) => [
+        ...(plotter && name === path ? [[name, 1 + index + 0.01 * rand(), 'chartplotter']] : []),
+        ...(quiet ? [] : [[name, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [name, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ]);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(true, false));
+    // The chartplotter goes quiet: told alone. Then SatHead.GN, for all.
+    t = run(engine, t, t + MINUTE, SECOND, sample(false, false));
+    const shown = engine.notificationStates().get(path);
+    assert.match(shown.message, /chartplotter went quiet/);
+    run(engine, t, t + MINUTE, SECOND, sample(false, true));
+    assert.ok(engine.status().activeFindings.some((item) => item.title === 'SatHead.GN went quiet'));
+    assert.match(engine.farewellFor(path, shown.openedAt, shown.findingKey) || '', /: since then SatHead\.GN went quiet too, told with the rest$/);
   });
 
   it('still tells a single reading that switched as its own', () => {

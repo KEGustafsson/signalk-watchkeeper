@@ -403,18 +403,21 @@ a calibration offset look like noise, or a step at every switch.
   after a restart a switch made while it lasted continues it - open or muted,
   with the readings it took before - and a later one does not. A path already
   told alone closes into it, saying so - or that it is muted with its source,
-  while the source is muted - not as *back to normal*. A path still in its own
-  start-up hold after a restart is not counted until the hold is over, even by
-  a source already told, though a switch it made while the source's finding
-  lasted - or in the same tick as the three that start it - keeps that finding
-  going, and is saved with it, and is counted once the hold is over if the
-  source's finding lasts till then - even with nothing switched since a
-  restart, or while the source is muted (unmuted, it is told with it) - though
-  not past the finding's own end: a switch that is old news before its path's
-  hold is over would not be told alone either; the source does not wait on top
-  of its paths. Its paths switching on from the backup to a third source do
-  not end it before its last switch is old news, nor does a reading whose path
-  reads as its subject being renamed. Paths with no `$source` share one name
+  while the source is muted; or, told alone of an earlier switch from another
+  source, that this one went quiet too since - not as *back to normal*. A path
+  still in its own start-up hold after a restart is not counted until the hold
+  is over, even by a source already told, though a switch it made while the
+  source's finding lasted - or in the same tick as the three that start it -
+  keeps that finding going, and is saved with it, and is counted once the hold
+  is over if the source's finding lasts till then - even with nothing switched
+  since a restart, or while the source is muted (unmuted, it is told with it)
+  - and a path it counted that switches from it again in its hold lasts it by
+  that newer switch, counted when the hold is over - though not past the
+  finding's own end: a switch that is old news before its path's hold is over
+  would not be told alone either; the source does not wait on top of its
+  paths. Its paths switching on from the backup to a third source do not end
+  it before its last switch is old news, nor does a reading whose path reads
+  as its subject being renamed. Paths with no `$source` share one name
   (`default`), not one device: they are not grouped. A source whose name is
   too long to mute (over 200 characters with `source.`) is not grouped: its
   readings are told, and muted, one by one. It is muted as `source.<source>`,
