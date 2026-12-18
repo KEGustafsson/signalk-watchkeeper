@@ -377,6 +377,19 @@ describe('a source whose readings all switched at once', () => {
     assert.deepEqual(held.later, { at: t, to: 'Arabella AIS.GN' });
   });
 
+  it('keeps the switches it took saved ahead of a clock set back (review of f3143d0)', () => {
+    const engine = newEngine();
+    const rand = noise(59);
+    const t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    saved.switchedSources = [['SatHead.GN', gnss.slice(0, 3).map((path) => ({ path, to: 'Arabella AIS.GN', at: t + 2 * MINUTE, name: path }))]];
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: t });
+    assert.equal(restarted.importState(saved, t), true);
+    const [[from, held]] = restarted.exportState(t).switchedSources;
+    assert.equal(from, 'SatHead.GN');
+    assert.deepEqual(held.map((item) => item.at), [t, t, t]);
+  });
+
   it('keeps a reading it took while still in its start-up hold through a mute (review of ec03e83)', () => {
     const battery = ['house.voltage', 'house.current', 'house.temperature', 'start.voltage'].map((name) => `electrical.batteries.${name}`);
     const slow = battery[3];

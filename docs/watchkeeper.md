@@ -1484,16 +1484,18 @@ rather than leave it running.
 
 ## Persistence
 
-The learned state is saved to `watch-state.json` in the plugin's data directory
-every 5 minutes and when the plugin stops. It is written to a temporary file
-and renamed, so a crash cannot leave half a file. The saved state includes each
-path's baseline, series, discrete states, per-state baselines and source
-statistics, plus recent incidents, the finding log for the report, operator
-feedback, mutes, the current operating states, each source's last
-heartbeat (`sourcesHeard`), the switches each source's finding took while
-it lasts, with when each switched (`switchedSources`), and the crest of each
-finding in an incident that has one (`shift`, `cycling`, `disagree` and
-`rate`).
+The learned state is saved to `watch-state.json` in the plugin's data
+directory every 5 minutes, and tried when the plugin stops - Signal K may exit
+before that one is written, and the last 5-minute save is then the one
+restored. It is written to a temporary file and renamed, so a crash cannot
+leave half a file. The saved state includes each path's baseline, series,
+discrete states, per-state baselines and source statistics, plus recent
+incidents, the finding log for the report, operator feedback, mutes, the
+current operating states, each source's last heartbeat (`sourcesHeard`), the
+switches each source's finding took while it lasts, with when each switched
+(`switchedSources`; a time after the restart, the clock set back since, is
+taken as the restart), and the crest of each finding in an incident that has
+one (`shift`, `cycling`, `disagree` and `rate`).
 
 On start, a saved state younger than 14 days is restored. Every path's
 last-seen time is reset to now, so the gap while the plugin was down is not
