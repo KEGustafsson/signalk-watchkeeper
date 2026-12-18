@@ -395,8 +395,11 @@ a calibration offset look like noise, or a step at every switch.
   characters a key cannot hold gets them as `_` and a short hash of the
   name, so `n2k.1` and `n2k_1` stay two). Once taken up it keeps the
   switches it took until the last is old news, muted or not, and takes in
-  a path that switches meanwhile; a switch after the last it took is old
-  news is a path's own again. A path already told alone closes into it,
+  a path that switches meanwhile (by when it switched, not when it was
+  seen); a switch after the last it took is old news is a path's own
+  again, and three such are a new finding for the source. A source whose
+  name is too long to mute (over 200 characters with `source.`) is not
+  grouped: its readings are told, and muted, one by one. A path already told alone closes into it,
   saying so, not as *back to normal*; a path still in its own start-up
   hold after a restart is not counted until the hold is over, and the
   source does not wait on top of its paths. It is muted as

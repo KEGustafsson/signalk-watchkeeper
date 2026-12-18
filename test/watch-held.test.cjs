@@ -286,16 +286,71 @@ describe('a source whose readings all switched at once', () => {
       engine.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
       ['SatHead.GN went quiet']
     );
-    // Between two ticks the three switches become old news and the fourth
-    // reading loses the source too.
-    for (let at = t; at < t + 40 * SECOND; at += SECOND) for (const [path, value, source] of sample(at < t + 5 * SECOND ? first : gnss)(at)) engine.ingest(path, value, at, source);
-    run(engine, t + 40 * SECOND, t + 2 * MINUTE, SECOND, sample(gnss));
+    // Between two ticks the three switches become old news and then the
+    // fourth reading loses the source too.
+    for (let at = t; at < t + 70 * SECOND; at += SECOND) for (const [path, value, source] of sample(at < t + 30 * SECOND ? first : gnss)(at)) engine.ingest(path, value, at, source);
+    run(engine, t + 70 * SECOND, t + 2 * MINUTE, SECOND, sample(gnss));
     const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
     assert.deepEqual(
       found.map((item) => item.path),
       [late],
       JSON.stringify(found.map((item) => item.title))
     );
+  });
+
+  it('takes in a switch made before its last was old news, though seen only after (review of 86c3594)', () => {
+    const engine = newEngine();
+    const rand = noise(54);
+    const [late, ...first] = gnss.slice(0, 4);
+    const sample = (quiet) => () =>
+      [late, ...first].flatMap((path, index) => [
+        ...(quiet.includes(path) ? [] : [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ]);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample([]));
+    t = run(engine, t, t + 9 * MINUTE + 50 * SECOND, SECOND, sample(first));
+    // The fourth switches just before the three are old news; the next tick
+    // comes just after.
+    for (let at = t; at < t + 40 * SECOND; at += SECOND) for (const [path, value, source] of sample(at < t + 5 * SECOND ? first : gnss)(at)) engine.ingest(path, value, at, source);
+    run(engine, t + 40 * SECOND, t + 2 * MINUTE, SECOND, sample(gnss));
+    assert.deepEqual(
+      engine.status().activeFindings.filter((item) => item.detector === 'failover').map((item) => item.title),
+      ['SatHead.GN went quiet']
+    );
+  });
+
+  it('is a new finding when three new switches come after the last it took was old news (review of 86c3594)', () => {
+    const engine = newEngine();
+    const rand = noise(55);
+    const first = gnss.slice(0, 3);
+    const next = ['environment.wind.speedApparent', 'environment.wind.angleApparent', 'environment.depth.belowTransducer'];
+    const all = [...first, ...next];
+    const sample = (quiet) => () =>
+      all.flatMap((path, index) => [
+        ...(quiet.includes(path) ? [] : [[path, 1 + index + 0.01 * rand(), 'SatHead.GN']]),
+        [path, 1 + index + 0.01 * rand(), 'Arabella AIS.GN']
+      ]);
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample([]));
+    t = run(engine, t, t + 9 * MINUTE + 50 * SECOND, SECOND, sample(first));
+    const old = engine.status().activeFindings.find((item) => item.detector === 'failover');
+    assert.equal(old.title, 'SatHead.GN went quiet');
+    for (let at = t; at < t + 70 * SECOND; at += SECOND) for (const [path, value, source] of sample(at < t + 30 * SECOND ? first : all)(at)) engine.ingest(path, value, at, source);
+    t = run(engine, t + 70 * SECOND, t + 2 * MINUTE, SECOND, sample(all));
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.equal(found.length, 1, JSON.stringify(found.map((item) => item.title)));
+    assert.ok(found[0].openedAt > old.openedAt, 'opened anew, not the old finding');
+    assert.match(found[0].message, /^3 of its readings/);
+  });
+
+  it('tells the readings of a source too long a name to mute one by one (review of 86c3594)', () => {
+    const engine = newEngine();
+    const rand = noise(56);
+    const name = `gateway.${'x'.repeat(200)}`;
+    let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, () => gnss.flatMap((path, index) => [[path, 1 + index + 0.01 * rand(), name], [path, 1 + index + 0.01 * rand(), 'backup']]));
+    run(engine, t, t + 2 * MINUTE, SECOND, () => gnss.map((path, index) => [path, 1 + index + 0.01 * rand(), 'backup']));
+    const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+    assert.equal(found.length, gnss.length);
+    assert.ok(found.every((item) => item.path.length <= 200));
   });
 
   it('keeps a reading it took while still in its start-up hold through a mute (review of ec03e83)', () => {
