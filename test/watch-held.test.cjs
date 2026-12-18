@@ -353,6 +353,30 @@ describe('a source whose readings all switched at once', () => {
     assert.ok(found.every((item) => item.path.length <= 200));
   });
 
+  for (const [name, why] of [['SatHead.GN ', 'a mute trims'], ['SatHead*', 'a mute reads as a pattern']]) {
+    it(`tells the readings of a source whose name ${why} one by one (review of 9327a68)`, () => {
+      const engine = newEngine();
+      const rand = noise(57);
+      let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, () => gnss.flatMap((path, index) => [[path, 1 + index + 0.01 * rand(), name], [path, 1 + index + 0.01 * rand(), 'backup']]));
+      run(engine, t, t + 2 * MINUTE, SECOND, () => gnss.map((path, index) => [path, 1 + index + 0.01 * rand(), 'backup']));
+      const found = engine.status().activeFindings.filter((item) => item.detector === 'failover');
+      assert.equal(found.length, gnss.length, JSON.stringify(found.map((item) => item.title)));
+      assert.ok(found.every((item) => / switched source$/.test(item.title)));
+    });
+  }
+
+  it('keeps a newer held-back switch saved ahead of a clock set back (review of 9327a68)', () => {
+    const engine = newEngine();
+    const rand = noise(58);
+    const t = run(engine, T0, T0 + 30 * MINUTE, SECOND, feed(rand, true));
+    const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+    saved.switchedSources = [['SatHead.GN', gnss.slice(0, 3).map((path) => ({ path, to: 'Arabella AIS.GN', at: t - 5 * MINUTE, name: path, ...(path === gnss[0] ? { later: { at: t + MINUTE, to: 'Arabella AIS.GN' } } : {}) }))]];
+    const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: t });
+    assert.equal(restarted.importState(saved, t), true);
+    const held = restarted.exportState(t).switchedSources[0][1].find((item) => item.path === gnss[0]);
+    assert.deepEqual(held.later, { at: t, to: 'Arabella AIS.GN' });
+  });
+
   it('keeps a reading it took while still in its start-up hold through a mute (review of ec03e83)', () => {
     const battery = ['house.voltage', 'house.current', 'house.temperature', 'start.voltage'].map((name) => `electrical.batteries.${name}`);
     const slow = battery[3];

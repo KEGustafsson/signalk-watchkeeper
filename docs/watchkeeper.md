@@ -418,13 +418,14 @@ a calibration offset look like noise, or a step at every switch.
   paths. Its paths switching on from the backup to a third source do not end
   it before its last switch is old news, nor does a reading whose path reads
   as its subject being renamed. Paths with no `$source` share one name
-  (`default`), not one device: they are not grouped. A source whose name is
-  too long to mute (over 200 characters with `source.`) is not grouped: its
-  readings are told, and muted, one by one. It is muted as `source.<source>`,
-  which mutes that source only: not `source.<source>.<more>`, another source
-  whose name starts the same (a wildcard still can), and no reading's path but
-  one of exactly that name. A device is muted the same way, as
-  `device.<source>`.
+  (`default`), not one device: they are not grouped. A source whose name a
+  mute cannot name as it is - too long (over 200 characters with `source.`),
+  ending in a space (a mute is trimmed) or with a `*` (a mute reads it as a
+  pattern) - is not grouped: its readings are told, and muted, one by one. It
+  is muted as `source.<source>`, which mutes that source only: not
+  `source.<source>.<more>`, another source whose name starts the same (a
+  wildcard still can), and no reading's path but one of exactly that name. A
+  device is muted the same way, as `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
