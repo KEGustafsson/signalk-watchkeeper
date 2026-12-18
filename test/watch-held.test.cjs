@@ -505,6 +505,63 @@ describe('a source whose readings all switched at once', () => {
     assert.ok(!found[0].message.includes('House battery'), found[0].message);
   });
 
+  describe('over a restart (review of 43d3ae2)', () => {
+    const battery = ['house.voltage', 'house.current', 'house.temperature', 'start.voltage', 'start.current'].map((name) => `electrical.batteries.${name}`);
+    const first = battery.slice(0, 3);
+    const sample = (rand, quiet) => () =>
+      battery.flatMap((path, index) => [...(quiet.includes(path) ? [] : [[path, 10 + index + 0.01 * rand(), 'bmv']]), [path, 10 + index + 0.01 * rand(), 'shunt']]);
+    // Three readings lose the bmv; two minutes later the watch restarts.
+    function restartAfterThree(seed, { mute = false, settles } = {}) {
+      const engine = newEngine();
+      const rand = noise(seed);
+      let t = run(engine, T0, T0 + 30 * MINUTE, SECOND, sample(rand, []));
+      t = run(engine, t, t + 2 * MINUTE, SECOND, sample(rand, first));
+      if (mute) engine.mute('source.bmv', t + 2 * HOUR, t);
+      const saved = JSON.parse(JSON.stringify(engine.exportState(t)));
+      saved.restarts = { sources: { bmv: { reacquire: Array(8).fill(SECOND), detour: [] }, shunt: { reacquire: Array(8).fill(SECOND), detour: [] } } };
+      if (settles) for (const item of saved.paths) if (settles.includes(item.path)) item.restartSettles = Array(8).fill(5 * MINUTE);
+      const later = t + MINUTE;
+      const restarted = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: later });
+      assert.equal(restarted.importState(saved, later), true);
+      return { restarted, rand, later };
+    }
+    const failovers = (engine) => engine.status().activeFindings.filter((item) => item.detector === 'failover');
+
+    it('takes in a reading that switches afterwards while it lasts, keeping those it took before', () => {
+      const { restarted, rand, later } = restartAfterThree(60);
+      // The fourth reading loses the bmv three minutes after the restart.
+      const at = run(restarted, later, later + 3 * MINUTE, SECOND, sample(rand, first));
+      run(restarted, at, at + MINUTE, SECOND, sample(rand, battery.slice(0, 4)));
+      const found = failovers(restarted);
+      assert.deepEqual(found.map((item) => item.title), ['bmv went quiet']);
+      assert.match(found[0].message, /^4 of its readings/);
+      assert.ok(found[0].openedAt < later, 'the finding from before the restart');
+    });
+
+    it('keeps a muted source muted', () => {
+      const { restarted, rand, later } = restartAfterThree(61, { mute: true });
+      const told = new Set();
+      const at = run(restarted, later, later + 3 * MINUTE, SECOND, sample(rand, first));
+      run(restarted, at, at + 3 * MINUTE, SECOND, sample(rand, battery.slice(0, 4)), () => {
+        for (const item of failovers(restarted)) told.add(item.title);
+      });
+      assert.deepEqual([...told], []);
+    });
+
+    it('does not count a reading in its own start-up hold until the hold is over', () => {
+      const fourth = battery[3];
+      const { restarted, rand, later } = restartAfterThree(62, { settles: [fourth] });
+      let at = run(restarted, later, later + 3 * MINUTE, SECOND, sample(rand, first));
+      at = run(restarted, at, later + 5 * MINUTE, SECOND, sample(rand, battery.slice(0, 4)));
+      assert.match(failovers(restarted)[0].message, /^3 of its readings/);
+      // Its hold, nearly six minutes, is over.
+      run(restarted, at, later + 8 * MINUTE, SECOND, sample(rand, battery.slice(0, 4)));
+      const found = failovers(restarted);
+      assert.deepEqual(found.map((item) => item.title), ['bmv went quiet']);
+      assert.match(found[0].message, /^4 of its readings/);
+    });
+  });
+
   it('still tells a single reading that switched as its own', () => {
     const engine = newEngine();
     const rand = noise(42);

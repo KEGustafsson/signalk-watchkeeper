@@ -383,32 +383,32 @@ a calibration offset look like noise, or a step at every switch.
   Up to 16 pairs per path; when full, the least recently compared pair of a
   former primary makes room, so the current primary's pairs are always
   learned.
-- **Failover**: when the primary has been silent for `max(10 s, 5 × interval)`,
-  the next source becomes primary. If the old primary was established (30+
-  samples), that is reported, because the path kept updating and a dropout
-  check would never see it. Three or more paths switching away from the same
-  source within the 10 minutes a switch is told are that source going quiet,
-  one finding (`switched:<source>`) that names them - *SatHead.GN went quiet:
-  12 of its readings switched to Arabella AIS.GN and Arabella GNSS.GN:
-  Course over ground true, …* - with their own switches folded in, and one
-  notification, `notifications.watchkeeper.switched.<source>` (a name with
-  characters a key cannot hold gets them as `_` and a short hash of the
-  name, so `n2k.1` and `n2k_1` stay two). Once taken up it keeps the
-  switches it took until the last is old news, muted or not, and takes in
-  a path that switches meanwhile (by when it switched, not when it was
-  seen); a switch after the last it took is old news is a path's own
-  again, and three such are a new finding for the source - after a
-  restart too, where only the readings it took resume what was open. A
-  source whose
-  name is too long to mute (over 200 characters with `source.`) is not
-  grouped: its readings are told, and muted, one by one. A path already told alone closes into it,
-  saying so, not as *back to normal*; a path still in its own start-up
-  hold after a restart is not counted until the hold is over, and the
-  source does not wait on top of its paths. It is muted as
-  `source.<source>`, which mutes that source only: not
-  `source.<source>.<more>`, another source whose name starts the same (a
-  wildcard still can), and no reading's path but one of exactly that name.
-  A device is muted the same way, as `device.<source>`.
+- **Failover**: when the primary has been silent for `max(10 s, 5 ×
+  interval)`, the next source becomes primary. If the old primary was
+  established (30+ samples), that is reported, because the path kept updating
+  and a dropout check would never see it. Three or more paths switching away
+  from the same source within the 10 minutes a switch is told are that source
+  going quiet, one finding (`switched:<source>`) that names them - *SatHead.GN
+  went quiet: 12 of its readings switched to Arabella AIS.GN and Arabella
+  GNSS.GN: Course over ground true, …* - with their own switches folded in,
+  and one notification, `notifications.watchkeeper.switched.<source>` (a name
+  with characters a key cannot hold gets them as `_` and a short hash of the
+  name, so `n2k.1` and `n2k_1` stay two). Once taken up it keeps the switches
+  it took until the last is old news, muted or not, and takes in a path that
+  switches meanwhile (by when it switched, not when it was seen); a switch
+  after the last it took is old news is a path's own again, and three such are
+  a new finding for the source. What it took is saved with when each switched,
+  so after a restart a switch made while it lasted continues it - open or
+  muted, with the readings it took before - and a later one does not. A path
+  already told alone closes into it, saying so, not as *back to normal*. A
+  path still in its own start-up hold after a restart is not counted until the
+  hold is over, even by a source already told, and the source does not wait on
+  top of its paths. A source whose name is too long to mute (over 200
+  characters with `source.`) is not grouped: its readings are told, and muted,
+  one by one. It is muted as `source.<source>`, which mutes that source only:
+  not `source.<source>.<more>`, another source whose name starts the same (a
+  wildcard still can), and no reading's path but one of exactly that name. A
+  device is muted the same way, as `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
@@ -1465,8 +1465,10 @@ and renamed, so a crash cannot leave half a file. The saved state includes each
 path's baseline, series, discrete states, per-state baselines and source
 statistics, plus recent incidents, the finding log for the report, operator
 feedback, mutes, the current operating states, each source's last
-heartbeat (`sourcesHeard`), and the crest of each finding in an incident
-that has one (`shift`, `cycling`, `disagree` and `rate`).
+heartbeat (`sourcesHeard`), the switches each source's finding took while
+it lasts, with when each switched (`switchedSources`), and the crest of each
+finding in an incident that has one (`shift`, `cycling`, `disagree` and
+`rate`).
 
 On start, a saved state younger than 14 days is restored. Every path's
 last-seen time is reset to now, so the gap while the plugin was down is not
