@@ -674,6 +674,34 @@ describe('a source whose readings all switched at once', () => {
       assert.match(found[0].message, /^4 of its readings/);
     });
 
+    it('is told once unmuted, though its held-back switch was counted while muted (review of eb40da4)', () => {
+      const fourth = battery[3];
+      const reload = (engine, at, settleMs) => {
+        const saved = JSON.parse(JSON.stringify(engine.exportState(at)));
+        saved.restarts = { sources: { bmv: { reacquire: Array(8).fill(SECOND), detour: [] }, shunt: { reacquire: Array(8).fill(SECOND), detour: [] } } };
+        for (const item of saved.paths) if (item.path === fourth) item.restartSettles = Array(8).fill(settleMs);
+        const next = createWatchEngine(normalizeWatchConfig({ watchEnabled: true, watchLearningMinutes: 20 }), { now: at + MINUTE });
+        assert.equal(next.importState(saved, at + MINUTE), true);
+        return next;
+      };
+      const { restarted, rand, later } = restartAfterThree(68, { settles: [fourth], settleMs: 10 * MINUTE });
+      let at = run(restarted, later, later + MINUTE, SECOND, sample(rand, first));
+      at = run(restarted, at, at + 2 * MINUTE, SECOND, sample(rand, battery.slice(0, 4)));
+      // Muted, and restarted with the fourth's hold now two minutes.
+      restarted.mute('source.bmv', at + HOUR, at);
+      const again = reload(restarted, at, 2 * MINUTE);
+      const L = at + MINUTE;
+      at = run(again, L, L + 3 * MINUTE, SECOND, sample(rand, battery.slice(0, 4)));
+      assert.deepEqual(failovers(again), []);
+      assert.ok(again.exportState(at).switchedSources[0][1].every((item) => !item.waiting), 'counted while muted');
+      // Unmuted while its switches are still news.
+      again.unmute('source.bmv', at);
+      run(again, at, at + 30 * SECOND, SECOND, sample(rand, battery.slice(0, 4)));
+      const found = failovers(again);
+      assert.deepEqual(found.map((item) => item.title), ['bmv went quiet']);
+      assert.match(found[0].message, /^4 of its readings/);
+    });
+
     it('does not count a reading in its own start-up hold until the hold is over', () => {
       const fourth = battery[3];
       const { restarted, rand, later } = restartAfterThree(62, { settles: [fourth] });

@@ -407,18 +407,21 @@ a calibration offset look like noise, or a step at every switch.
   start-up hold after a restart is not counted until the hold is over, even by
   a source already told, though a switch it made while the source's finding
   lasted - or in the same tick as the three that start it - keeps that finding
-  going, and is saved with it, and is counted once the hold is over, even if
-  the switch is old news by then, and with nothing switched since a restart;
-  the source does not wait on top of its paths. Its paths switching on from
-  the backup to a third source do not end it before its last switch is old
-  news, nor does a reading whose path reads as its subject being renamed.
-  Paths with no `$source` share one name (`default`), not one device: they are
-  not grouped. A source whose name is too long to mute (over 200 characters
-  with `source.`) is not grouped: its readings are told, and muted, one by
-  one. It is muted as `source.<source>`, which mutes that source only: not
-  `source.<source>.<more>`, another source whose name starts the same (a
-  wildcard still can), and no reading's path but one of exactly that name. A
-  device is muted the same way, as `device.<source>`.
+  going, and is saved with it, and is counted once the hold is over if the
+  source's finding lasts till then - even with nothing switched since a
+  restart, or while the source is muted (unmuted, it is told with it) - though
+  not past the finding's own end: a switch that is old news before its path's
+  hold is over would not be told alone either; the source does not wait on top
+  of its paths. Its paths switching on from the backup to a third source do
+  not end it before its last switch is old news, nor does a reading whose path
+  reads as its subject being renamed. Paths with no `$source` share one name
+  (`default`), not one device: they are not grouped. A source whose name is
+  too long to mute (over 200 characters with `source.`) is not grouped: its
+  readings are told, and muted, one by one. It is muted as `source.<source>`,
+  which mutes that source only: not `source.<source>.<more>`, another source
+  whose name starts the same (a wildcard still can), and no reading's path but
+  one of exactly that name. A device is muted the same way, as
+  `device.<source>`.
 
 This runs on skipped paths too: two compasses disagreeing is news even though
 heading itself is expected to swing. Up to 8 sources per path, and up to 500
@@ -799,8 +802,10 @@ says how long the data has been missing.
 - States are `warn` or `alert`, never `alarm` or `emergency`, which belong to
   real alarm sources.
 - `sound` is added for `alert` when `watchSound` is on.
-- A state change is published at once. A message whose numbers merely
-  refreshed is republished at most once a minute.
+- A state change is published at once, and so is another finding taking
+  over the notification (one closed and another opened in the same tick). A
+  message whose numbers merely refreshed is republished at most once a
+  minute.
 - What was sent is recorded only once the server accepts the batch. A
   refused batch is retried on the next tick, so a warning or its clearance is
   never lost.
